@@ -36,6 +36,7 @@
 #include "src/geometry/PolySetBuilder.h"
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <sstream>
 
@@ -529,6 +530,71 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     return ind;
   };
 
+  // At a 2-rounding corner (the seam bends around a convex edge of one of
+  // the solids) exactly one face carries both seam edges and gets a mitered
+  // offset at perpendicular distance r. Each of the two other faces has one
+  // seam edge and one ordinary edge; there the fillet boundary is placed on
+  // that ordinary edge. Moving it by r *along* that edge only gives a
+  // perpendicular distance of r*sin(alpha), so for steep edges the strip got
+  // twisted (e.g. 0.09 on one side vs. 0.3 on the other). Place it at
+  // r/sin(alpha) instead, and if the ordinary edge is too short for that,
+  // shrink the radius for this corner. The radius is per corner vertex so
+  // both strips meeting there share the same mitered point.
+  //
+  // Both strips meeting at the corner end on the SAME ordinary edge (the
+  // convex edge the seam bends around), so they must also agree on where
+  // that end point sits. Each strip sees the edge under its own angle, so
+  // use the smallest sine of all strips for that (corner, edge) pair: every
+  // strip then gets at least r of perpendicular clearance and the point is
+  // shared, keeping the mesh closed.
+  auto sinToEdge = [&](int corner, int other, const Vector3d& seamdir) {
+    Vector3d u = vertices_copy[other] - vertices_copy[corner];
+    double len = u.norm();
+    if (len < 1e-12) return 0.0;
+    return (u / len).cross(seamdir).norm();
+  };
+  constexpr double MIN_SIN_SETBACK = 1e-3;  // nearly collinear: keep old behaviour
+  // How much of the ordinary edge one setback may use: just under half of it
+  // if the far end is a fillet vertex too (it may set back from the other
+  // side), the whole edge otherwise -- never beyond its far end. A setback
+  // that exactly consumes the edge is intended (e.g. r equal to the plate
+  // thickness turns a box into a frustum, see issue-511).
+  constexpr double MAX_SETBACK_FRACTION_SHARED = 0.49;  // same limit as the 2D fillet
+  constexpr double MAX_SETBACK_FRACTION_FREE = 1.0;
+  std::vector<double> r_corner(vertices_copy.size(), r_);
+  std::map<std::pair<int, int>, double> setback_sin;  // (corner, other) -> smallest sine
+  auto sharedSin = [&](int corner, int other) {
+    auto it = setback_sin.find({corner, other});
+    return it == setback_sin.end() ? 1.0 : it->second;
+  };
+  for (auto& e : edge_db) {
+    if (e.second.sel != 1) continue;
+    const auto& facea = merged[e.second.facea];
+    const auto& faceb = merged[e.second.faceb];
+    const int na = facea.size(), nb = faceb.size();
+    const Vector3d seamdir = (vertices_copy[e.first.ind2] - vertices_copy[e.first.ind1]).normalized();
+    const int ends[2] = {e.first.ind1, e.first.ind2};
+    const int others[2][2] = {
+      {facea[(e.second.posa + na - 1) % na], faceb[(e.second.posb + 2) % nb]},
+      {facea[(e.second.posa + 2) % na], faceb[(e.second.posb + nb - 1) % nb]}};
+    for (int k = 0; k < 2; k++) {
+      const int v = ends[k];
+      if (corner_rounds[v].size() != 2) continue;
+      for (int o : others[k]) {
+        if (list_included(corner_rounds[v], o)) continue;  // mitered side
+        double sn = sinToEdge(v, o, seamdir);
+        if (sn < MIN_SIN_SETBACK) continue;
+        auto [it, inserted] = setback_sin.emplace(std::make_pair(v, o), sn);
+        if (!inserted) it->second = std::min(it->second, sn);
+        double len = (vertices_copy[o] - vertices_copy[v]).norm();
+        const bool far_is_fillet = o < static_cast<int>(corner_selected.size()) && corner_selected[o];
+        const double frac = far_is_fillet ? MAX_SETBACK_FRACTION_SHARED : MAX_SETBACK_FRACTION_FREE;
+        const double allowed = frac * len * sn;
+        if (allowed < std::fabs(r_corner[v])) r_corner[v] = std::copysign(allowed, r_);
+      }
+    }
+  }
+
   // plan fillets of all edges now
   for (auto& e : edge_db) {
     if (e.second.sel == 1) {
@@ -580,6 +646,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           e_fa1 += dir * fanf;
           if (a * b < 0) e_fa1 = -e_fa1 * fanf;
           e_fa1 /= sqrt(1 - ang * ang);
+        } else {
+          double sn = sharedSin(e.first.ind1, indposao);
+          if (sn >= MIN_SIN_SETBACK) e_fa1 /= sn;  // perpendicular distance r
         }
 
         if (list_included(corner_rounds[e.first.ind1], indposbo)) {
@@ -587,6 +656,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           e_fb1 += dir * fbnf;
           if (a * b < 0) e_fb1 = -e_fb1 * fbnf;
           e_fb1 /= sqrt(1 - ang * ang);
+        } else {
+          double sn = sharedSin(e.first.ind1, indposbo);
+          if (sn >= MIN_SIN_SETBACK) e_fb1 /= sn;
         }
       }
 
@@ -608,8 +680,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           }
         }
       }
-      e_fa1 *= r_;
-      e_fb1 *= r_;
+      e_fa1 *= r_corner[e.first.ind1];
+      e_fb1 *= r_corner[e.first.ind1];
 
       indposao = facea[(e.second.posa + 2) % facean];
       indposai = facea[e.second.posa];
@@ -638,6 +710,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           e_fa2 -= dir * fanf;
           if (a * b > 0) e_fa2 = -e_fa2 * fanf;
           e_fa2 /= sqrt(1 - ang * ang);
+        } else {
+          double sn = sharedSin(e.first.ind2, indposao);
+          if (sn >= MIN_SIN_SETBACK) e_fa2 /= sn;
         }
 
         if (list_included(corner_rounds[e.first.ind2], indposbo)) {
@@ -645,6 +720,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           e_fb2 -= dir * fbnf;
           if (a * b > 0) e_fb2 = -e_fb2 * fbnf;
           e_fb2 /= sqrt(1 - ang * ang);
+        } else {
+          double sn = sharedSin(e.first.ind2, indposbo);
+          if (sn >= MIN_SIN_SETBACK) e_fb2 /= sn;
         }
       }
 
@@ -667,8 +745,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         }
       }
 
-      e_fa2 *= r_;
-      e_fb2 *= r_;
+      e_fa2 *= r_corner[e.first.ind2];
+      e_fb2 *= r_corner[e.first.ind2];
 
       // Calculate bezier patches
       // Quadratic Bezier with control point p (the original edge vertex):
