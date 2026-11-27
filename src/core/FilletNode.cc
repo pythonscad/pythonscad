@@ -510,6 +510,25 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   SearchReplace s;
   std::vector<SearchReplace> sp;
 
+  // Two fillet strips meeting at the same 2-rounding corner evaluate the same
+  // boundary curve from opposite sides (once at f=0, once at f=1, with the
+  // vectors in swapped order). The results agree only up to rounding, and
+  // PolySetBuilder::vertexIndex() deduplicates by exact value, so the strips
+  // ended up with distinct, ~1e-15 apart vertices and the output was not
+  // watertight. Pool the curve points per corner vertex and reuse any point
+  // within a small tolerance.
+  const double weld_eps = 1e-9 * std::max(1.0, std::fabs(r_));
+  std::unordered_map<int, std::vector<std::pair<Vector3d, int>>> corner_points;
+  auto cornerVertex = [&](int corner, const Vector3d& pt) -> int {
+    auto& pool = corner_points[corner];
+    for (const auto& [pos, ind] : pool) {
+      if ((pos - pt).norm() <= weld_eps) return ind;
+    }
+    int ind = builder.vertexIndex(pt);
+    pool.emplace_back(pt, ind);
+    return ind;
+  };
+
   // plan fillets of all edges now
   for (auto& e : edge_db) {
     if (e.second.sel == 1) {
@@ -652,12 +671,17 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       e_fb2 *= r_;
 
       // Calculate bezier patches
+      // Quadratic Bezier with control point p (the original edge vertex):
+      // B(f) = p + (1-f)^2 * e_a + f^2 * e_b. Endpoints are set exactly.
+      auto bezierPoint = [](const Vector3d& p, const Vector3d& ea, const Vector3d& eb, double f) {
+        if (f <= 0.0) return Vector3d(p + ea);
+        if (f >= 1.0) return Vector3d(p + eb);
+        return Vector3d(p + (1 - f) * (1 - f) * ea + f * f * eb);
+      };
       for (int i = 0; i < bn; i++) {
-        double f = (double)i / (double)(bn - 1);  // from 0 to 1
-        e.second.bez1.push_back(
-          builder.vertexIndex(p1 + e_fa1 - 2 * f * e_fa1 + f * f * (e_fa1 + e_fb1)));
-        e.second.bez2.push_back(
-          builder.vertexIndex(p2 + e_fa2 - 2 * f * e_fa2 + f * f * (e_fa2 + e_fb2)));
+        double f = (i == bn - 1) ? 1.0 : (double)i / (double)(bn - 1);  // from 0 to 1
+        e.second.bez1.push_back(cornerVertex(e.first.ind1, bezierPoint(p1, e_fa1, e_fb1, f)));
+        e.second.bez2.push_back(cornerVertex(e.first.ind2, bezierPoint(p2, e_fa2, e_fb2, f)));
       }
       s.pol = e.second.facea;  // laengsseite1
       s.search = e.first.ind1;
