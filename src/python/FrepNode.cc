@@ -96,11 +96,16 @@ std::unique_ptr<const Geometry> FrepNode::createGeometry() const
 
 std::string FrepNode::toString() const
 {
+  // This string is the geometry cache key: it must contain everything that
+  // affects the mesh, i.e. the expression, the bounding box and res.
   std::vector<Tree *> tv = PyDataObjectToTree(this->expression);
   std::ostringstream stream;
+  stream.precision(17);
   stream << "sdf( ";
   for (int i = 0; i < tv.size(); i++) stream << *(tv[i]);
-  stream << ")";
+  stream << ", min = [" << x1 << ", " << y1 << ", " << z1 << "]";
+  stream << ", max = [" << x2 << ", " << y2 << ", " << z2 << "]";
+  stream << ", res = " << res << ")";
   return stream.str();
 }
 
