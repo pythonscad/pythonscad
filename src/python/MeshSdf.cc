@@ -21,11 +21,31 @@ double angleAt(const Eigen::Vector3d& p, const Eigen::Vector3d& q, const Eigen::
   return std::atan2(u.cross(v).norm(), u.dot(v));
 }
 
+// FNV-1a, deterministic across platforms
+void hashBytes(uint64_t& h, const void *data, size_t len)
+{
+  const auto *p = static_cast<const unsigned char *>(data);
+  for (size_t i = 0; i < len; i++) {
+    h ^= p[i];
+    h *= 1099511628211ull;
+  }
+}
+
 }  // namespace
 
 MeshSdf::MeshSdf(const std::vector<Eigen::Vector3d>& vertices,
                  const std::vector<std::array<int, 3>>& triangles)
 {
+  contentHash = 14695981039346656037ull;
+  for (const auto& v : vertices) {
+    double c[3] = {v[0] + 0.0, v[1] + 0.0, v[2] + 0.0};  // +0.0 maps -0.0 to 0.0
+    hashBytes(contentHash, c, sizeof(c));
+  }
+  for (const auto& t : triangles) {
+    int32_t idx[3] = {t[0], t[1], t[2]};
+    hashBytes(contentHash, idx, sizeof(idx));
+  }
+
   // Weld vertices with identical coordinates, so adjacency (and therefore the
   // edge/vertex pseudonormals) does not depend on how the mesh was indexed.
   std::map<Key, int> weld;

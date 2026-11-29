@@ -40,6 +40,8 @@ public:
 
   bool empty() const { return tris.empty(); }
   size_t numTriangles() const { return tris.size(); }
+  // 64-bit content hash of the input mesh, e.g. for cache keys
+  uint64_t hash() const { return contentHash; }
 
   Result query(const Eigen::Vector3d& p, int hint = -1) const;
   double distance(const Eigen::Vector3d& p, int hint = -1) const { return query(p, hint).distance; }
@@ -71,4 +73,5 @@ private:
   std::vector<Eigen::Vector3d> faceNormals;
   std::vector<Eigen::Vector3d> edgeNormals;
   std::vector<Eigen::Vector3d> vertexNormals;
+  uint64_t contentHash = 0;
 };
