@@ -792,7 +792,8 @@ if(ENABLE_PYTHON)
 )
   if(ENABLE_LIBFIVE)
     list(APPEND PYTHON_SOURCES
-      src/python/FrepNode.cc)
+      src/python/FrepNode.cc
+      src/python/MeshSdf.cc)
   endif()
   add_library(OpenSCADPy ${PYTHON_SOURCES} )
   # _USE_MATH_DEFINES must be defined before cmath is included for M_PI on Windows
