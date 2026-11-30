@@ -280,6 +280,214 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   // current ids remains valid on every iteration.
   std::vector<std::vector<int>> corner_rounds_frozen;
   bool corner_rounds_frozen_set = false;
+
+  // ---------------------------------------------------------------------
+  // Grow a tile when the fillet foot does not fit on it.
+  //
+  // At a seam vertex v with two seam edges, the fillet foot on the face that
+  // holds both seam edges is the miter point at distance r from both. On a
+  // finely tessellated surface (a sphere) that point easily lies outside the
+  // tile, i.e. in the extension of the tile plane, floating above the real
+  // surface. Then the tile edge the foot runs across is dissolved: the tile
+  // is merged with its neighbour, and the foot point is folded over the
+  // dissolved edge into the neighbour's plane so it stays on the surface.
+  // Repeated until every foot fits. Only edges whose kink is below minang
+  // (edges that would not get a fillet themselves) are dissolved, so real
+  // feature edges stay. No vertex moves.
+  // ---------------------------------------------------------------------
+  struct Fold {
+    int p, q;               // dissolved edge, p->q as seen from the growing polygon
+    Vector3d nNear, nFar;   // tile normals on the near / far side of it
+  };
+  std::vector<std::vector<Fold>> foldsOf;  // per merged polygon, in merge order
+  std::vector<Vector3d> baseNormal;        // normal of the tile a polygon started as
+  std::map<std::pair<int, int>, Vector3d> edgeNormal;  // directed edge -> normal of its tile
+  bool dissolving = false;
+  const double cos_maxgrow = cos(60.0 * M_PI / 180.0);
+
+  auto isSelected = [&](int v) {
+    return v >= 0 && v < static_cast<int>(corner_selected.size()) && corner_selected[v];
+  };
+  auto outerOf = [&](int fi) { return faceParents[fi] >= 0 ? faceParents[fi] : fi; };
+  auto polyNormal = [&](const IndexedFace& f) { return calcTriangleNormal(vertices_copy, f).head<3>(); };
+  auto normalOfEdge = [&](int fi, int u, int w) {
+    auto it = edgeNormal.find({u, w});
+    if (it != edgeNormal.end()) return it->second;
+    return Vector3d(polyNormal(merged[fi]));  // polygon not merged yet: it is one tile
+  };
+  auto baseNormalOf = [&](int fi) {
+    if (fi < static_cast<int>(baseNormal.size())) return baseNormal[fi];
+    return Vector3d(polyNormal(merged[fi]));
+  };
+
+  // Fold point m (computed in the plane with normal nStart, starting at
+  // seam vertex v) over the dissolved edges of polygon fi it runs across.
+  auto applyFolds = [&](int fi, Vector3d from, Vector3d m, Vector3d ncur) {
+    if (fi >= static_cast<int>(foldsOf.size())) return m;
+    const auto& folds = foldsOf[fi];
+    for (size_t guard = 0; guard <= folds.size(); guard++) {
+      bool folded = false;
+      for (const auto& f : folds) {
+        if (ncur.dot(f.nNear) < 1 - 1e-6) continue;  // not in the plane we are in
+        const Vector3d P = vertices_copy[f.p], axis = (vertices_copy[f.q] - P);
+        const double alen = axis.norm();
+        if (alen < 1e-12) continue;
+        const Vector3d ax = axis / alen;
+        // does from->m cross the edge segment p-q (in the current plane)?
+        const double s_from = ax.cross(from - P).dot(ncur), s_m = ax.cross(m - P).dot(ncur);
+        if (!(s_from >= -1e-12 && s_m < 0)) continue;
+        const double t = s_from / (s_from - s_m);
+        const Vector3d x = from + (m - from) * t;
+        const double along = (x - P).dot(ax);
+        if (along < -1e-9 || along > alen + 1e-9) continue;
+        // rotate the part beyond the edge into the far tile's plane
+        const double ang = atan2(ncur.cross(f.nFar).dot(ax), ncur.dot(f.nFar));
+        m = x + Eigen::AngleAxisd(ang, ax) * (m - x);
+        from = x;
+        ncur = f.nFar;
+        folded = true;
+        break;
+      }
+      if (!folded) break;
+    }
+    return m;
+  };
+
+  // Is m inside the outer boundary of polygon fi (projected on its plane)?
+  // If not, return the boundary edge (p->q) that from->m leaves through.
+  auto footOutside = [&](int fi, const Vector3d& from, const Vector3d& m, int& ep, int& eq) {
+    const auto& f = merged[fi];
+    const int n = f.size();
+    const Vector3d nn = polyNormal(f).normalized();
+    const Vector3d ax = (std::fabs(nn[0]) < 0.9 ? Vector3d(1, 0, 0) : Vector3d(0, 1, 0)).cross(nn).normalized();
+    const Vector3d ay = nn.cross(ax);
+    auto P2 = [&](const Vector3d& x) { return Vector2d(x.dot(ax), x.dot(ay)); };
+    const Vector2d pm = P2(m), pf = P2(from);
+    bool inside = false;
+    for (int i = 0, j = n - 1; i < n; j = i++) {
+      const Vector2d a = P2(vertices_copy[f[i]]), b = P2(vertices_copy[f[j]]);
+      if ((a.y() > pm.y()) != (b.y() > pm.y()) && pm.x() < (b.x() - a.x()) * (pm.y() - a.y()) / (b.y() - a.y()) + a.x())
+        inside = !inside;
+    }
+    if (inside) return false;
+    auto cr = [](const Vector2d& a, const Vector2d& b, const Vector2d& c) {
+      return (b - a).x() * (c - a).y() - (b - a).y() * (c - a).x();
+    };
+    double bestd = 1e30;
+    ep = eq = -1;
+    for (int i = 0; i < n; i++) {
+      const int p = f[i], q = f[(i + 1) % n];
+      const Vector2d a = P2(vertices_copy[p]), b = P2(vertices_copy[q]);
+      if (cr(a, b, pf) * cr(a, b, pm) <= 0 && cr(pf, pm, a) * cr(pf, pm, b) <= 0) {
+        ep = p;
+        eq = q;
+        return true;
+      }
+      // fallback: nearest edge to m
+      const Vector2d ab = b - a;
+      const double t = std::clamp((pm - a).dot(ab) / std::max(ab.squaredNorm(), 1e-30), 0.0, 1.0);
+      const double d = (a + ab * t - pm).norm();
+      if (d < bestd) {
+        bestd = d;
+        ep = p;
+        eq = q;
+      }
+    }
+    return true;
+  };
+
+  // Merge polygon G into F across their common edge e->w (F holds e->w, G
+  // holds w->e); they must share no other vertex.
+  auto mergeAcross = [](const IndexedFace& F, const IndexedFace& G, int e, IndexedFace& out) {
+    const int nf = F.size(), ng = G.size();
+    int jf = -1, jg = -1;
+    for (int i = 0; i < nf; i++)
+      if (F[i] == e) jf = i;
+    for (int i = 0; i < ng; i++)
+      if (G[i] == e) jg = i;
+    if (jf < 0 || jg < 0) return false;
+    const int w = F[(jf + 1) % nf];
+    if (G[(jg + ng - 1) % ng] != w) return false;
+    int shared = 0;
+    for (int a : F)
+      if (std::find(G.begin(), G.end(), a) != G.end()) shared++;
+    if (shared != 2) return false;
+    out.clear();
+    for (int i = 0; i < nf; i++) out.push_back(F[(jf + 1 + i) % nf]);  // w ... e
+    for (int i = 1; i < ng - 1; i++) out.push_back(G[(jg + i) % ng]);  // after e, before w
+    return true;
+  };
+
+  // Merge the neighbour across edge p->q into polygon fi.
+  auto growAcross = [&](int fi, int p, int q, const std::vector<bool>& has_hole) {
+    if (isSelected(p) || isSelected(q)) return false;
+    int ni = -1;
+    for (size_t k = 0; k < polinds[q].size(); k++) {
+      const int gi = polinds[q][k];
+      const auto& g = merged[gi];
+      const int n = g.size(), j = polposs[q][k];
+      if (g[(j + 1) % n] == p) ni = gi;
+    }
+    if (ni < 0 || ni == fi || faceParents[ni] != -1 || has_hole[ni]) return false;
+    for (int vtx : merged[ni])
+      if (isSelected(vtx)) return false;  // only plain surface tiles get swallowed
+    const Vector3d nNear = normalOfEdge(fi, p, q), nFar = normalOfEdge(ni, q, p);
+    if (nNear.normalized().dot(nFar.normalized()) < cos_minang) return false;  // feature edge
+    if (nFar.normalized().dot(baseNormalOf(fi).normalized()) < cos_maxgrow) return false;
+    IndexedFace grown;
+    if (!mergeAcross(merged[fi], merged[ni], p, grown)) return false;
+
+    if (!dissolving) {
+      dissolving = true;
+      foldsOf.assign(merged.size(), {});
+      baseNormal.clear();
+      for (const auto& f : merged) baseNormal.push_back(polyNormal(f));
+    }
+    for (int k : {fi, ni}) {
+      const auto& f = merged[k];
+      for (size_t j = 0; j < f.size(); j++) edgeNormal.emplace(std::make_pair(f[j], f[(j + 1) % f.size()]), normalOfEdge(k, f[j], f[(j + 1) % f.size()]));
+    }
+    std::vector<Fold> folds = foldsOf[fi];
+    folds.insert(folds.end(), foldsOf[ni].begin(), foldsOf[ni].end());
+    folds.push_back({p, q, nNear.normalized(), nFar.normalized()});
+
+    std::vector<IndexedFace> new_merged;
+    std::vector<int> new_parents;
+    std::vector<std::vector<Fold>> new_folds;
+    std::vector<Vector3d> new_base;
+    std::vector<int> old_to_new(merged.size(), -1);
+    for (size_t i = 0; i < merged.size(); i++) {
+      if ((int)i == ni) continue;
+      old_to_new[i] = new_merged.size();
+      new_merged.push_back((int)i == fi ? grown : merged[i]);
+      new_folds.push_back((int)i == fi ? folds : foldsOf[i]);
+      new_base.push_back(baseNormal[i]);
+    }
+    for (size_t i = 0; i < merged.size(); i++) {
+      if ((int)i == ni) continue;
+      new_parents.push_back(faceParents[i] >= 0 ? old_to_new[faceParents[i]] : -1);
+    }
+    EdgeKey failed;
+    if (!validateFilletEdgePairs(new_merged, failed)) return false;
+    merged = std::move(new_merged);
+    faceParents = std::move(new_parents);
+    foldsOf = std::move(new_folds);
+    baseNormal = std::move(new_base);
+    newnormals = calcTriangleNormals(vertices_copy, merged);
+    return true;
+  };
+
+  // Predicted fillet foot at seam vertex v on the face holding both its
+  // seam edges (prev a, next b in that loop); material is on the left with
+  // respect to the outer polygon's normal.
+  auto predictFoot = [&](int v, int a, int b, const Vector3d& n) {
+    const Vector3d i1 = n.cross(vertices_copy[b] - vertices_copy[v]).normalized();
+    const Vector3d i2 = n.cross(vertices_copy[v] - vertices_copy[a]).normalized();
+    const double denom = 1 + i1.dot(i2);
+    if (denom < 1e-6) return Vector3d(vertices_copy[v]);
+    return Vector3d(vertices_copy[v] + std::fabs(r_) * (i1 + i2) / denom);
+  };
+
   do {
     improved = false;  // fix short edges until happy
     std::vector<int> lockouts;
@@ -344,7 +552,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     // edge_db (whose indices we're about to invalidate), and only looks
     // at edges edge_db has already confirmed are sel==1 -- the same
     // narrow scope the old, crashing plane-intersection code used.
-    {
+    if (!dissolving) {
       std::vector<int> remap(vertices_copy.size());
       for (size_t i = 0; i < remap.size(); i++) remap[i] = (int)i;
       auto find_root = [&](int x) {
@@ -433,7 +641,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     }
     // Boolean operations with a tiny overlap can leave sliver edges around the
     // seam. Collapse those before constructing fillet patches.
-    if (min_edge_len > 0) {
+    if (min_edge_len > 0 && !dissolving) {
       auto candidate = edge_db.end();
       for (auto edge = edge_db.begin(); edge != edge_db.end(); ++edge) {
         const int ind1 = edge->first.ind1;
@@ -496,6 +704,35 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           faceParents = face_parents_before_collapse;
           newnormals = normals_before_collapse;
           corner_selected = selected_before_collapse;
+        }
+      }
+    }
+
+    // Grow tiles whose fillet foot would not fit (see growAcross). Weld and
+    // sliver passes above are skipped once this started: they had
+    // converged, merging moves no vertex, and re-running them would pick up
+    // candidates they had given up on.
+    if (!improved && r_ > 0) {
+      std::vector<bool> has_hole(merged.size(), false);
+      for (size_t j = 0; j < faceParents.size(); j++)
+        if (faceParents[j] >= 0) has_hole[faceParents[j]] = true;
+      for (size_t v = 0; v < corner_rounds.size() && !improved; v++) {
+        if (corner_rounds[v].size() != 2) continue;
+        for (size_t k = 0; k < polinds[v].size(); k++) {
+          const int fi = polinds[v][k];
+          const auto& f = merged[fi];
+          const int n = f.size(), j = polposs[v][k];
+          const int a = f[(j + n - 1) % n], b = f[(j + 1) % n];
+          if (!list_included(corner_rounds[v], a) || !list_included(corner_rounds[v], b)) continue;
+          const int outer = outerOf(fi);
+          const Vector3d nb = baseNormalOf(outer).normalized();
+          Vector3d m = predictFoot(v, a, b, nb);
+          m = applyFolds(outer, vertices_copy[v], m, nb);
+          int ep, eq;
+          if (footOutside(outer, vertices_copy[v], m, ep, eq) && growAcross(outer, ep, eq, has_hole)) {
+            improved = true;
+            break;
+          }
         }
       }
     }
@@ -638,6 +875,10 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       Vector3d e_fb1p =
         (vertices_copy[indposbi] - vertices_copy[faceb[(e.second.posb + 1) % facebn]]) * fbnf;
 
+      // mitered sides (face holds both seam edges): their foot may have to
+      // be folded over dissolved tile edges, see growAcross
+      const bool miterA1 = corner_rounds[e.first.ind1].size() == 2 && list_included(corner_rounds[e.first.ind1], indposao);
+      const bool miterB1 = corner_rounds[e.first.ind1].size() == 2 && list_included(corner_rounds[e.first.ind1], indposbo);
       if (corner_rounds[e.first.ind1].size() == 2) {
         double a = (e_fb1.cross(e_fa1)).dot(dir);
         double b = (fan.cross(fbn)).dot(e_fa1p) * fanf * fbnf;
@@ -682,6 +923,11 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       }
       e_fa1 *= r_corner[e.first.ind1];
       e_fb1 *= r_corner[e.first.ind1];
+      if (dissolving) {
+        const int oa = outerOf(e.second.facea), ob = outerOf(e.second.faceb);
+        if (miterA1) e_fa1 = applyFolds(oa, p1, p1 + e_fa1, baseNormalOf(oa).normalized()) - p1;
+        if (miterB1) e_fb1 = applyFolds(ob, p1, p1 + e_fb1, baseNormalOf(ob).normalized()) - p1;
+      }
 
       indposao = facea[(e.second.posa + 2) % facean];
       indposai = facea[e.second.posa];
@@ -702,6 +948,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
                         fbnf;  // Face2 entfernte Rcithung
 
       //
+      const bool miterA2 = corner_rounds[e.first.ind2].size() == 2 && list_included(corner_rounds[e.first.ind2], indposao);
+      const bool miterB2 = corner_rounds[e.first.ind2].size() == 2 && list_included(corner_rounds[e.first.ind2], indposbo);
       if (corner_rounds[e.first.ind2].size() == 2) {
         double a = (e_fb2.cross(e_fa2)).dot(dir);
         double b = (fan.cross(fbn)).dot(e_fa2p) * fanf * fbnf;
@@ -747,6 +995,11 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
 
       e_fa2 *= r_corner[e.first.ind2];
       e_fb2 *= r_corner[e.first.ind2];
+      if (dissolving) {
+        const int oa = outerOf(e.second.facea), ob = outerOf(e.second.faceb);
+        if (miterA2) e_fa2 = applyFolds(oa, p2, p2 + e_fa2, baseNormalOf(oa).normalized()) - p2;
+        if (miterB2) e_fb2 = applyFolds(ob, p2, p2 + e_fb2, baseNormalOf(ob).normalized()) - p2;
+      }
 
       // Calculate bezier patches
       // Quadratic Bezier with control point p (the original edge vertex):
