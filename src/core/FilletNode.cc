@@ -360,6 +360,10 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
 
   // Is m inside the outer boundary of polygon fi (projected on its plane)?
   // If not, return the boundary edge (p->q) that from->m leaves through.
+  // A foot counts as inside only with a small clearance to the boundary: a
+  // foot sitting on (or just past) a boundary vertex would make the hole
+  // touch the outer loop and the tessellation fold over.
+  const double foot_margin = 0.02 * std::fabs(r_);
   auto footOutside = [&](int fi, const Vector3d& from, const Vector3d& m, int& ep, int& eq) {
     const auto& f = merged[fi];
     const int n = f.size();
@@ -374,7 +378,22 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       if ((a.y() > pm.y()) != (b.y() > pm.y()) && pm.x() < (b.x() - a.x()) * (pm.y() - a.y()) / (b.y() - a.y()) + a.x())
         inside = !inside;
     }
-    if (inside) return false;
+    auto segDist = [](const Vector2d& a, const Vector2d& b, const Vector2d& x) {
+      const Vector2d ab = b - a;
+      const double t = std::clamp((x - a).dot(ab) / std::max(ab.squaredNorm(), 1e-30), 0.0, 1.0);
+      return (a + ab * t - x).norm();
+    };
+    // Only plain tile edges matter here. Seam edges belong to the fillet
+    // itself; where the seam runs back and forth (e.g. around letters) the
+    // foot of one seam vertex may come close to or cross another part of the
+    // seam, and the strips handle that as before.
+    auto seamEdge = [&](int i) { return isSelected(f[i]) && isSelected(f[(i + 1) % n]); };
+    if (inside) {
+      double dmin = 1e30;
+      for (int i = 0; i < n; i++)
+        if (!seamEdge(i)) dmin = std::min(dmin, segDist(P2(vertices_copy[f[i]]), P2(vertices_copy[f[(i + 1) % n]]), pm));
+      if (dmin >= foot_margin) return false;
+    }
     auto cr = [](const Vector2d& a, const Vector2d& b, const Vector2d& c) {
       return (b - a).x() * (c - a).y() - (b - a).y() * (c - a).x();
     };
@@ -384,10 +403,12 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       const int p = f[i], q = f[(i + 1) % n];
       const Vector2d a = P2(vertices_copy[p]), b = P2(vertices_copy[q]);
       if (cr(a, b, pf) * cr(a, b, pm) <= 0 && cr(pf, pm, a) * cr(pf, pm, b) <= 0) {
+        if (seamEdge(i)) return false;  // leaves across the seam: not a tile problem
         ep = p;
         eq = q;
         return true;
       }
+      if (seamEdge(i)) continue;
       // fallback: nearest edge to m
       const Vector2d ab = b - a;
       const double t = std::clamp((pm - a).dot(ab) / std::max(ab.squaredNorm(), 1e-30), 0.0, 1.0);
@@ -398,7 +419,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         eq = q;
       }
     }
-    return true;
+    return ep >= 0;
   };
 
   // Merge polygon G into F across their common edge e->w (F holds e->w, G
@@ -485,12 +506,12 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   // Predicted fillet foot at seam vertex v on the face holding both its
   // seam edges (prev a, next b in that loop); material is on the left with
   // respect to the outer polygon's normal.
-  auto predictFoot = [&](int v, int a, int b, const Vector3d& n) {
+  auto predictFoot = [&](int v, int a, int b, const Vector3d& n, double radius) {
     const Vector3d i1 = n.cross(vertices_copy[b] - vertices_copy[v]).normalized();
     const Vector3d i2 = n.cross(vertices_copy[v] - vertices_copy[a]).normalized();
     const double denom = 1 + i1.dot(i2);
     if (denom < 1e-6) return Vector3d(vertices_copy[v]);
-    return Vector3d(vertices_copy[v] + std::fabs(r_) * (i1 + i2) / denom);
+    return Vector3d(vertices_copy[v] + radius * (i1 + i2) / denom);
   };
 
   do {
@@ -731,7 +752,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           if (!list_included(corner_rounds[v], a) || !list_included(corner_rounds[v], b)) continue;
           const int outer = outerOf(fi);
           const Vector3d nb = baseNormalOf(outer).normalized();
-          Vector3d m = predictFoot(v, a, b, nb);
+          Vector3d m = predictFoot(v, a, b, nb, std::fabs(r_));
           m = applyFolds(outer, vertices_copy[v], m, nb);
           int ep, eq;
           if (footOutside(outer, vertices_copy[v], m, ep, eq) && growAcross(outer, ep, eq, has_hole)) {
@@ -833,6 +854,38 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         const double frac = far_is_fillet ? MAX_SETBACK_FRACTION_SHARED : MAX_SETBACK_FRACTION_FREE;
         const double allowed = frac * len * sn;
         if (allowed < std::fabs(r_corner[v])) r_corner[v] = std::copysign(allowed, r_);
+      }
+    }
+  }
+
+  // Fallback for feet that still do not fit after growing (e.g. a foot that
+  // would have to pass a vertex where several tiles meet): shrink the radius
+  // at that corner until the foot is inside, rather than emit a hole that
+  // crosses its outer loop.
+  if (r_ > 0) {
+    for (size_t v = 0; v < corner_rounds.size(); v++) {
+      if (corner_rounds[v].size() != 2) continue;
+      for (size_t k = 0; k < polinds[v].size(); k++) {
+        const int fi = polinds[v][k];
+        const auto& f = merged[fi];
+        const int n = f.size(), j = polposs[v][k];
+        const int a = f[(j + n - 1) % n], b = f[(j + 1) % n];
+        if (!list_included(corner_rounds[v], a) || !list_included(corner_rounds[v], b)) continue;
+        const int outer = outerOf(fi);
+        const Vector3d nb = baseNormalOf(outer).normalized();
+        int ep, eq;
+        auto fits = [&](double radius) {
+          const Vector3d m = applyFolds(outer, vertices_copy[v], predictFoot(v, a, b, nb, radius), nb);
+          return !footOutside(outer, vertices_copy[v], m, ep, eq);
+        };
+        const double rc = std::fabs(r_corner[v]);
+        if (fits(rc)) continue;
+        double lo = 0, hi = rc;
+        for (int it = 0; it < 30; it++) {
+          const double mid = 0.5 * (lo + hi);
+          (fits(mid) ? lo : hi) = mid;
+        }
+        r_corner[v] = std::copysign(lo, r_);
       }
     }
   }
