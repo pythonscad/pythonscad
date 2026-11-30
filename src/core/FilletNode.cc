@@ -309,15 +309,20 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     return v >= 0 && v < static_cast<int>(corner_selected.size()) && corner_selected[v];
   };
   auto outerOf = [&](int fi) { return faceParents[fi] >= 0 ? faceParents[fi] : fi; };
-  auto polyNormal = [&](const IndexedFace& f) { return calcTriangleNormal(vertices_copy, f).head<3>(); };
-  auto normalOfEdge = [&](int fi, int u, int w) {
+  // Explicit return types: returning `calcTriangleNormal(...).head<3>()` from
+  // an auto lambda would hand out an Eigen view into a destroyed temporary.
+  auto polyNormal = [&](const IndexedFace& f) -> Vector3d {
+    const Vector4d n = calcTriangleNormal(vertices_copy, f);
+    return n.head<3>();
+  };
+  auto normalOfEdge = [&](int fi, int u, int w) -> Vector3d {
     auto it = edgeNormal.find({u, w});
     if (it != edgeNormal.end()) return it->second;
-    return Vector3d(polyNormal(merged[fi]));  // polygon not merged yet: it is one tile
+    return polyNormal(merged[fi]);  // polygon not merged yet: it is one tile
   };
-  auto baseNormalOf = [&](int fi) {
+  auto baseNormalOf = [&](int fi) -> Vector3d {
     if (fi < static_cast<int>(baseNormal.size())) return baseNormal[fi];
-    return Vector3d(polyNormal(merged[fi]));
+    return polyNormal(merged[fi]);
   };
 
   // Fold point m (computed in the plane with normal nStart, starting at
