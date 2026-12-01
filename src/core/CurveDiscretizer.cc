@@ -1,3 +1,4 @@
+
 #include "core/CurveDiscretizer.h"
 
 #include <algorithm>
@@ -155,7 +156,6 @@ std::optional<int> CurveDiscretizer::getCircularSegmentCount(double r, double an
   return std::max(1, static_cast<int>(std::ceil(result)));
 }
 
-
 std::optional<int> CurveDiscretizer::getCircularSegmentCountAlt(double r, double angle_degrees) const
 {
   // getCircularSegmentCount creates absolutely too less segments.
@@ -166,7 +166,7 @@ std::optional<int> CurveDiscretizer::getCircularSegmentCountAlt(double r, double
       std::isnan(angle_degrees))
     return {};
 
-  double  result =  std::max(fn, std::max(360.0 / fa, r * 2 * M_PI*angle_degrees/360.0 / fs));
+  double result = std::max(fn, std::max(360.0 / fa, r * 2 * M_PI * angle_degrees / 360.0 / fs));
   return std::max(1, static_cast<int>(std::ceil(result)));
 }
 
