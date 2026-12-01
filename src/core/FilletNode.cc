@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <cmath>
 #include <sstream>
 
@@ -303,6 +304,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   std::vector<Vector3d> baseNormal;        // normal of the tile a polygon started as
   std::map<std::pair<int, int>, Vector3d> edgeNormal;  // directed edge -> normal of its tile
   bool dissolving = false;
+  std::set<std::pair<int, int>> frozen_sel;  // fillet edges chosen before reshaping
   const double cos_maxgrow = cos(60.0 * M_PI / 180.0);
 
   auto isSelected = [&](int v) {
@@ -444,6 +446,18 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     return true;
   };
 
+  // Once the surface is being reshaped, remember the original tile normals
+  // and the folds per polygon (see growAcross / removeVertex).
+  auto startDissolving = [&]() {
+    if (dissolving) return;
+    for (const auto& e : edge_db)
+      if (e.second.sel == 1) frozen_sel.insert({std::min(e.first.ind1, e.first.ind2), std::max(e.first.ind1, e.first.ind2)});
+    dissolving = true;
+    foldsOf.assign(merged.size(), {});
+    baseNormal.clear();
+    for (const auto& f : merged) baseNormal.push_back(polyNormal(f));
+  };
+
   // Merge the neighbour across edge p->q into polygon fi.
   auto growAcross = [&](int fi, int p, int q, const std::vector<bool>& has_hole) {
     if (isSelected(p) || isSelected(q)) return false;
@@ -463,12 +477,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     IndexedFace grown;
     if (!mergeAcross(merged[fi], merged[ni], p, grown)) return false;
 
-    if (!dissolving) {
-      dissolving = true;
-      foldsOf.assign(merged.size(), {});
-      baseNormal.clear();
-      for (const auto& f : merged) baseNormal.push_back(polyNormal(f));
-    }
+    startDissolving();
     for (int k : {fi, ni}) {
       const auto& f = merged[k];
       for (size_t j = 0; j < f.size(); j++) edgeNormal.emplace(std::make_pair(f[j], f[(j + 1) % f.size()]), normalOfEdge(k, f[j], f[(j + 1) % f.size()]));
@@ -492,6 +501,224 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     for (size_t i = 0; i < merged.size(); i++) {
       if ((int)i == ni) continue;
       new_parents.push_back(faceParents[i] >= 0 ? old_to_new[faceParents[i]] : -1);
+    }
+    EdgeKey failed;
+    if (!validateFilletEdgePairs(new_merged, failed)) return false;
+    merged = std::move(new_merged);
+    faceParents = std::move(new_parents);
+    foldsOf = std::move(new_folds);
+    baseNormal = std::move(new_base);
+    newnormals = calcTriangleNormals(vertices_copy, merged);
+    return true;
+  };
+
+  // Remove vertex x from a (nearly flat) surface. Used where a fillet
+  // boundary runs into a tile corner: merging tiles can turn x into a
+  // pass-through vertex but never get it off the boundary, so x itself goes.
+  // The polygons around x are replaced by their joint boundary without x:
+  //  - split_from = v: split along the diagonal from seam vertex v to the
+  //    boundary vertex straight ahead, so v keeps its two faces and gets a
+  //    long edge for the fillet boundary to run along;
+  //  - keep_face >= 0: everything becomes one polygon that keeps that face's
+  //    index (and its holes, i.e. a fillet foot ring).
+  // Every seam vertex on the boundary must keep its number of faces. The
+  // surface changes by at most the sagitta of the removed corner, which is
+  // why x must be nearly flat (FLAT_DEG).
+  constexpr double FLAT_DEG = 5.0;
+  const double cos_flat = cos(FLAT_DEG * M_PI / 180.0);
+  auto removeVertex = [&](int x, int split_from, int keep_face, const std::vector<bool>& has_hole) {
+    // a pass-through vertex (two faces) may go as well, when splitting
+    if (isSelected(x) || polinds[x].size() < (split_from >= 0 ? 2u : 3u)) return false;
+    const auto& star = polinds[x];
+    std::map<int, int> outFace, inFace;  // neighbour w -> face holding x->w / w->x
+    Vector3d navg(0, 0, 0);
+    std::vector<Vector3d> nstar;
+    for (size_t k = 0; k < star.size(); k++) {
+      const int fi = star[k];
+      if (faceParents[fi] != -1) return false;
+      if (has_hole[fi] && fi != keep_face) return false;
+      const auto& f = merged[fi];
+      const int n = f.size(), j = polposs[x][k];
+      outFace[f[(j + 1) % n]] = fi;
+      inFace[f[(j + n - 1) % n]] = fi;
+      nstar.push_back(polyNormal(f).normalized());
+      navg += nstar.back();
+    }
+    if (outFace.size() != star.size() || inFace.size() != star.size()) return false;
+    for (size_t i = 0; i < nstar.size(); i++)
+      for (size_t j = i + 1; j < nstar.size(); j++)
+        if (nstar[i].dot(nstar[j]) < cos_flat) return false;
+    navg.normalize();
+    if (keep_face >= 0 && !list_included(std::vector<int>(star.begin(), star.end()), keep_face)) return false;
+
+    // boundary of the star without x, walking the faces around x
+    auto chainOf = [&](int fi) {
+      const auto& f = merged[fi];
+      const int n = f.size();
+      int j = 0;
+      while (f[j] != x) j++;
+      std::vector<int> c;
+      for (int i = 1; i < n; i++) c.push_back(f[(j + i) % n]);
+      return c;  // from out-neighbour to in-neighbour of x
+    };
+    std::vector<int> ring = chainOf(star[0]);
+    std::vector<int> order{star[0]};
+    for (size_t guard = 0; guard < star.size(); guard++) {
+      auto it = outFace.find(ring.back());  // face holding x -> (end of ring)
+      if (it == outFace.end()) return false;
+      if (it->second == star[0]) break;
+      const auto c = chainOf(it->second);
+      ring.insert(ring.end(), c.begin() + 1, c.end());
+      order.push_back(it->second);
+    }
+    if (order.size() != star.size()) return false;
+    if (ring.size() > 1 && ring.front() == ring.back()) ring.pop_back();
+    {
+      std::vector<int> sorted_ring = ring;
+      std::sort(sorted_ring.begin(), sorted_ring.end());
+      if (std::adjacent_find(sorted_ring.begin(), sorted_ring.end()) != sorted_ring.end()) return false;
+    }
+
+    std::vector<IndexedFace> pieces;
+    const int nr = ring.size();
+    auto facesWith = [&](int u) {
+      int c = 0;
+      for (int fi : star)
+        if (std::find(merged[fi].begin(), merged[fi].end(), u) != merged[fi].end()) c++;
+      return c;
+    };
+    if (split_from >= 0) {
+      // Every seam vertex on the ring that sits in two of the faces (v, and
+      // e.g. a second seam vertex where the seam cuts off the tile corner)
+      // gets a diagonal to the same plain vertex w straight ahead of v: a
+      // fan from w, so all of them keep two faces.
+      int iv = -1;
+      std::vector<int> cut;  // ring indices of seam vertices needing two faces
+      for (int i = 0; i < nr; i++) {
+        if (ring[i] == split_from) iv = i;
+        if (isSelected(ring[i]) && facesWith(ring[i]) >= 2) cut.push_back(i);
+      }
+      if (iv < 0 || nr < 4 || !list_included(cut, iv)) return false;
+      const Vector3d ahead = (vertices_copy[x] - vertices_copy[split_from]).normalized();
+      int iw = -1;
+      double best = -2;
+      for (int i = 0; i < nr; i++) {
+        // the diagonals must end at a plain vertex: towards another seam
+        // vertex they would bridge two parts of the seam (e.g. across the
+        // gap between two letter strokes) and their fillets would overlap
+        if (isSelected(ring[i])) continue;
+        bool adjacent = false;
+        for (int c : cut)
+          if (i == c || i == (c + 1) % nr || (i + 1) % nr == c) adjacent = true;
+        if (adjacent) continue;
+        const double d = (vertices_copy[ring[i]] - vertices_copy[split_from]).normalized().dot(ahead);
+        if (d > best) {
+          best = d;
+          iw = i;
+        }
+      }
+      if (iw < 0) return false;
+      // v plus at most one more seam vertex (the seam cutting off the tile
+      // corner). More means the seam winds around x; a fan right through it
+      // would let fillets from different parts of the seam overlap.
+      if (cut.size() > 2) return false;
+      std::vector<int> cuts{iw};  // in ring order starting at w
+      for (int k = 1; k < nr; k++)
+        if (list_included(cut, (iw + k) % nr)) cuts.push_back((iw + k) % nr);
+      for (size_t t = 0; t < cuts.size(); t++) {
+        const int from = cuts[t], to = cuts[(t + 1) % cuts.size()];
+        IndexedFace piece;
+        for (int i = from;; i = (i + 1) % nr) {
+          piece.push_back(ring[i]);
+          if (i == to) break;
+        }
+        if (from != iw && to != iw) piece.push_back(ring[iw]);
+        pieces.push_back(piece);
+      }
+    } else {
+      pieces = {IndexedFace(ring.begin(), ring.end())};
+    }
+
+    // seam vertices keep their number of faces
+    for (int u : ring) {
+      if (!isSelected(u)) continue;
+      const int before = facesWith(u);
+      int after = 0;
+      for (const auto& p : pieces)
+        if (std::find(p.begin(), p.end(), u) != p.end()) after++;
+      if (before != after) return false;
+    }
+
+    // pieces must be simple and keep the orientation (projected on navg);
+    // holes of the kept face must not cross the new boundary
+    const Vector3d ax = (std::fabs(navg[0]) < 0.9 ? Vector3d(1, 0, 0) : Vector3d(0, 1, 0)).cross(navg).normalized();
+    const Vector3d ay = navg.cross(ax);
+    auto P2 = [&](int vi) { return Vector2d(vertices_copy[vi].dot(ax), vertices_copy[vi].dot(ay)); };
+    auto cr = [](const Vector2d& a, const Vector2d& b, const Vector2d& c) {
+      return (b - a).x() * (c - a).y() - (b - a).y() * (c - a).x();
+    };
+    auto crosses = [&](int a, int b, int c, int d) {
+      if (a == c || a == d || b == c || b == d) return false;
+      const Vector2d A = P2(a), B = P2(b), C = P2(c), D = P2(d);
+      return cr(A, B, C) * cr(A, B, D) < 0 && cr(C, D, A) * cr(C, D, B) < 0;
+    };
+    std::vector<const IndexedFace *> holes;
+    if (keep_face >= 0)
+      for (size_t h = 0; h < faceParents.size(); h++)
+        if (faceParents[h] == keep_face) holes.push_back(&merged[h]);
+    for (const auto& p : pieces) {
+      const int n = p.size();
+      if (n < 3) return false;
+      double area = 0;
+      for (int i = 0; i < n; i++) area += cr(Vector2d(0, 0), P2(p[i]), P2(p[(i + 1) % n]));
+      if (area <= 0) return false;
+      for (int i = 0; i < n; i++)
+        for (int j = i + 2; j < n; j++) {
+          if (i == 0 && j == n - 1) continue;
+          if (crosses(p[i], p[(i + 1) % n], p[j], p[(j + 1) % n])) return false;
+        }
+      for (const auto *h : holes)
+        for (size_t i = 0; i < h->size(); i++)
+          for (int j = 0; j < n; j++)
+            if (crosses((*h)[i], (*h)[(i + 1) % h->size()], p[j], p[(j + 1) % n])) return false;
+    }
+
+    // rebuild merged: pieces take the slots of the first faces (the kept
+    // face keeps its slot so its holes stay attached), the rest is dropped
+    std::vector<int> slots;
+    if (keep_face >= 0) slots.push_back(keep_face);
+    for (int fi : order)
+      if (slots.size() < pieces.size() && fi != keep_face) slots.push_back(fi);
+    std::vector<bool> drop(merged.size(), false);
+    for (int fi : star) drop[fi] = true;
+    std::map<int, int> slot_piece;
+    for (size_t i = 0; i < slots.size(); i++) {
+      drop[slots[i]] = false;
+      slot_piece[slots[i]] = i;
+    }
+    startDissolving();
+    std::vector<IndexedFace> new_merged;
+    std::vector<int> new_parents;
+    std::vector<std::vector<Fold>> new_folds;
+    std::vector<Vector3d> new_base;
+    std::vector<int> old_to_new(merged.size(), -1);
+    for (size_t i = 0; i < merged.size(); i++) {
+      if (drop[i]) continue;
+      old_to_new[i] = new_merged.size();
+      auto sp = slot_piece.find(i);
+      new_merged.push_back(sp != slot_piece.end() ? pieces[sp->second] : merged[i]);
+      new_folds.push_back(foldsOf[i]);
+      new_base.push_back(baseNormal[i]);
+    }
+    for (size_t i = 0; i < merged.size(); i++) {
+      if (drop[i]) continue;
+      new_parents.push_back(faceParents[i] >= 0 ? old_to_new[faceParents[i]] : -1);
+    }
+    for (size_t k = slots.size(); k < pieces.size(); k++) {  // more pieces than faces
+      new_merged.push_back(pieces[k]);
+      new_parents.push_back(-1);
+      new_folds.push_back({});
+      new_base.push_back(polyNormal(pieces[k]));
     }
     EdgeKey failed;
     if (!validateFilletEdgePairs(new_merged, failed)) return false;
@@ -554,7 +781,14 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         Vector3d fbn = calcTriangleNormal(vertices_copy, faceb).head<3>();
         double d = fan.dot(fbn);
         e.second.sel = 0;
-        if (d >= cos_minang) continue;  // dont create facets when the angle conner is too small
+        if (dissolving) {
+          // Once tiles are merged or removed, polygons are larger and not
+          // planar; their averaged normals could make a plain tile edge look
+          // like a feature edge. Keep the selection made before reshaping.
+          if (!frozen_sel.count({std::min(e.first.ind1, e.first.ind2), std::max(e.first.ind1, e.first.ind2)})) continue;
+        } else if (d >= cos_minang) {
+          continue;  // dont create facets when the angle conner is too small
+        }
         if (polinds[e.first.ind1].size() != 3) continue;  // start must be 3edge corner
         if (polinds[e.first.ind2].size() != 3) continue;  // start must be 3edge corner
 
@@ -761,6 +995,32 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           }
         }
       }
+      // On a non-mitered face the boundary runs along the ordinary edge
+      // v->o. If that edge is too short, remove o (see removeVertex): the
+      // edge is replaced by a longer diagonal from v.
+      for (size_t v = 0; v < corner_rounds.size() && !improved; v++) {
+        if (corner_rounds[v].size() != 2) continue;
+        std::map<int, double> need;  // ordinary neighbour -> required length
+        for (size_t k = 0; k < polinds[v].size(); k++) {
+          const auto& f = merged[polinds[v][k]];
+          const int n = f.size(), j = polposs[v][k];
+          const int a = f[(j + n - 1) % n], b = f[(j + 1) % n];
+          const bool ina = list_included(corner_rounds[v], a), inb = list_included(corner_rounds[v], b);
+          if (ina == inb) continue;  // mitered face, or no seam edge here
+          const int o = ina ? b : a, seamnb = ina ? a : b;
+          const Vector3d u = (vertices_copy[o] - vertices_copy[v]).normalized();
+          const double sn = u.cross((vertices_copy[seamnb] - vertices_copy[v]).normalized()).norm();
+          if (sn < 1e-3) continue;
+          need[o] = std::max(need[o], std::fabs(r_) / sn);
+        }
+        for (const auto& [o, l] : need) {
+          if ((vertices_copy[o] - vertices_copy[v]).norm() >= l || isSelected(o)) continue;
+          if (removeVertex(o, v, -1, has_hole)) {
+            improved = true;
+            break;
+          }
+        }
+      }
     }
   } while (improved == true);
 
@@ -824,6 +1084,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   // thickness turns a box into a frustum, see issue-511).
   constexpr double MAX_SETBACK_FRACTION_SHARED = 0.49;  // same limit as the 2D fillet
   constexpr double MAX_SETBACK_FRACTION_FREE = 1.0;
+  constexpr double MAX_SETBACK_FRACTION_RESHAPED = 0.9;
   std::vector<double> r_corner(vertices_copy.size(), r_);
   std::map<std::pair<int, int>, double> setback_sin;  // (corner, other) -> smallest sine
   auto sharedSin = [&](int corner, int other) {
@@ -851,7 +1112,11 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         if (!inserted) it->second = std::min(it->second, sn);
         double len = (vertices_copy[o] - vertices_copy[v]).norm();
         const bool far_is_fillet = o < static_cast<int>(corner_selected.size()) && corner_selected[o];
-        const double frac = far_is_fillet ? MAX_SETBACK_FRACTION_SHARED : MAX_SETBACK_FRACTION_FREE;
+        // Once the surface has been reshaped, a foot must not land exactly on
+        // the far vertex: the face would collapse and a merged, non-planar
+        // neighbour could be tessellated across the collapsed corner.
+        const double frac = far_is_fillet ? MAX_SETBACK_FRACTION_SHARED
+                                          : (dissolving ? MAX_SETBACK_FRACTION_RESHAPED : MAX_SETBACK_FRACTION_FREE);
         const double allowed = frac * len * sn;
         if (allowed < std::fabs(r_corner[v])) r_corner[v] = std::copysign(allowed, r_);
       }
