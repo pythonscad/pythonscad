@@ -34,13 +34,15 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "clipper2/clipper.h"
 
 namespace libsvg {
 class shape;
-}
+class svgpage;
+}  // namespace libsvg
 
 // ccox - I don't like putting this here, but the svg library code did not plan ahead for app
 // customization. And this is one of the few sensible places to put it without adding new header files.
@@ -102,6 +104,7 @@ protected:
   void offset_path(path_list_t& path_list, path_t& path, double stroke_width,
                    Clipper2Lib::EndType stroke_linecap);
   void collect_transform_matrices(std::vector<Eigen::Matrix3d>& matrices, shape *s);
+  [[nodiscard]] double get_output_scale(const fnContext *ctx);
 
 public:
   shape() = default;

@@ -208,38 +208,12 @@ std::unique_ptr<Polygon2d> import_svg(CurveDiscretizer discretizer, const std::s
     for (const auto& shape_ptr : *shapes) {
       const auto page = dynamic_cast<libsvg::svgpage *>(shape_ptr.get());
       if (page) {
-        const auto w = page->get_width();
-        const auto h = page->get_height();
-        const auto alignment = page->get_alignment();
-
-        const bool viewbox_valid = page->get_viewbox().is_valid;
-        width_mm = to_mm(w, page->get_viewbox().width, viewbox_valid, dpi);
-        height_mm = to_mm(h, page->get_viewbox().height, viewbox_valid, dpi);
-
-        if (viewbox_valid) {
-          const double px = w.unit == libsvg::unit_t::PERCENT ? w.number / 100.0 : 1.0;
-          const double py = h.unit == libsvg::unit_t::PERCENT ? h.number / 100.0 : 1.0;
-          viewbox << px * page->get_viewbox().x, py * page->get_viewbox().y;
-
-          scale << width_mm / page->get_viewbox().width, height_mm / page->get_viewbox().height;
-
-          if (alignment.x != libsvg::align_t::NONE) {
-            double scaling;
-            if (alignment.meet) {
-              // preserve aspect ratio and fit into viewport, so
-              // select the smaller of the 2 scale factors
-              scaling = scale.x() < scale.y() ? scale.x() : scale.y();
-            } else {
-              // preserve aspect ratio and fill viewport, so select
-              // the bigger of the 2 scale factors
-              scaling = scale.x() > scale.y() ? scale.x() : scale.y();
-            }
-            scale = Eigen::Vector2d{scaling, scaling};
-
-            align << calc_alignment(alignment.x, width_mm, scale.x(), page->get_viewbox().width),
-              calc_alignment(alignment.y, height_mm, scale.y(), page->get_viewbox().height);
-          }
-        }
+        const auto m = page_mapping(*page, dpi);
+        width_mm = m.width_mm;
+        height_mm = m.height_mm;
+        scale = m.scale;
+        align = m.align;
+        viewbox = m.viewbox;
       }
 
       if (!shape_ptr->is_excluded()) {
