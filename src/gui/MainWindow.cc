@@ -4938,6 +4938,19 @@ void MainWindow::on_editActionFoldAll_triggered()
   activeEditor->foldUnfold();
 }
 
+// Shows the name of the current file in the titles of undocked docks.
+void MainWindow::updateDockTitles()
+{
+  const QString name = getCurrentFileName();
+  consoleDock->setNameSuffix(name);
+  errorLogDock->setNameSuffix(name);
+  animateDock->setNameSuffix(name);
+  fontListDock->setNameSuffix(name);
+  colorListDock->setNameSuffix(name);
+  viewportControlDock->setNameSuffix(name);
+  parameterDock->setNameSuffix(name);
+}
+
 QString MainWindow::getCurrentFileName() const
 {
   if (activeEditor == nullptr) return {};
