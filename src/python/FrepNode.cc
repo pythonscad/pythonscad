@@ -1,3 +1,4 @@
+
 /*
  *  OpenSCAD (www.openscad.org)
  *  Copyright (C) 2009-2011 Clifford Wolf <clifford@clifford.at> and
@@ -49,7 +50,6 @@
 #include "libfive/render/brep/region.hpp"
 #include "libfive/render/brep/mesh.hpp"
 #include "libfive.h"
-
 
 using namespace libfive;
 
@@ -111,7 +111,9 @@ std::string FrepNode::toString() const
 
 // Libfive oracle backed by MeshSdf (exact signed distance of a triangle mesh)
 
-OpenSCADOracle::OpenSCADOracle(std::shared_ptr<const MeshSdf> sdf) : sdf(std::move(sdf)) {}
+OpenSCADOracle::OpenSCADOracle(std::shared_ptr<const MeshSdf> sdf) : sdf(std::move(sdf))
+{
+}
 
 void OpenSCADOracle::evalInterval(libfive::Interval& out)
 {
