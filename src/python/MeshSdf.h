@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <Eigen/Core>
@@ -36,7 +37,8 @@ public:
     int triangle = -1;         // closest triangle, usable as hint for the next query
   };
 
-  MeshSdf(const std::vector<Eigen::Vector3d>& vertices, const std::vector<std::array<int, 3>>& triangles);
+  MeshSdf(const std::vector<Eigen::Vector3d>& vertices,
+          const std::vector<std::array<int, 3>>& triangles);
 
   bool empty() const { return tris.empty(); }
   size_t numTriangles() const { return tris.size(); }
