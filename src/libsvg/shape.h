@@ -65,6 +65,13 @@ struct fnContext {
   std::function<std::optional<int>(double, double)> getCircularSegmentCount;
   const int pathSegmentCount;
   bool stroke;
+  // Returns the size of one user unit of the given (root) page in OpenSCAD units.
+  std::function<double(const libsvg::svgpage&)> page_unit_scale;
+  // Size of one user unit of the root page in OpenSCAD units, set when the root <svg> is parsed.
+  double unit_scale{1.0};
+  // Use the fixed segment counts of OpenSCAD 2021.01 (used when $fn/$fa/$fs are all at
+  // their defaults, so existing designs keep their geometry).
+  bool legacy_segments{false};
 
 private:
   std::atomic<int> matches{0};

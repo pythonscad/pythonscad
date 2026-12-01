@@ -2978,7 +2978,6 @@ void MainWindow::actionRenderDone(const std::shared_ptr<const Geometry>& root_ge
     renderCompleteSoundEffect->play();
   }
 
-<<<<<<< HEAD
   if (root_geom) {
     owner->contentsRendered = true;
     geometrySourceEditor_ = owner;
@@ -2989,9 +2988,6 @@ void MainWindow::actionRenderDone(const std::shared_ptr<const Geometry>& root_ge
     clearPendingAfterRender();
   }
   this->qglview->shown_obj = nullptr;
-=======
-  if (rootGeomEditor) rootGeomEditor->contentsRendered = true;
->>>>>>> e2443ff633d403992967b435e84f9fd4162b90b4
   compileEnded();
   if (root_geom && pendingAfterRender_ != PendingAfterRender::None) {
     // Continue Export / Print after GuiLocker is released by compileEnded().
@@ -3788,7 +3784,6 @@ bool MainWindow::confirmCrossTabGeometryOrRender(EditorInterface *sourceEditor)
 // Separated into its own function for re-use.
 bool MainWindow::canExport(unsigned int dim)
 {
-<<<<<<< HEAD
   if (!rootGeom) {
     // Cold start: offer Render and Continue when an Export/Print is pending.
     if (pendingAfterRender_ != PendingAfterRender::None) {
@@ -3836,33 +3831,6 @@ bool MainWindow::canExport(unsigned int dim)
     if (box.clickedButton() == renderButton) {
       // Leave pendingAfterRender_ set so actionRenderDone can resume.
       startRenderThenContinue();
-=======
-  auto guard = scopedSetCurrentOutput();
-  if (!rootGeom || !rootGeomEditor) {
-    LOG(message_group::Error, "Nothing to export! Try rendering first (press F6)");
-    return false;
-  }
-
-  // The geometry is from the last render (F6). Only export it from the tab it was rendered from,
-  // so that it's clear which model is exported and what to name the file.
-  if (rootGeomEditor != activeEditor) {
-    const QString name = !rootGeomEditor->filepath.isEmpty()
-                           ? QFileInfo(rootGeomEditor->filepath).fileName()
-                           : QString("Untitled");
-    QMessageBox::information(this, "Application",
-                             QString("The last render (F6) was of another tab, \"%1\".\n"
-                                     "Switch to that tab to export it, or render this tab first.")
-                               .arg(name));
-    return false;
-  }
-
-  if (!activeEditor->contentsRendered) {
-    auto ret = QMessageBox::warning(this, "Application",
-                                    "The current tab has been modified since its last render (F6).\n"
-                                    "Do you want to export the previous content?",
-                                    QMessageBox::Yes | QMessageBox::No);
-    if (ret != QMessageBox::Yes) {
->>>>>>> e2443ff633d403992967b435e84f9fd4162b90b4
       return false;
     }
     if (box.clickedButton() != previousButton) {
@@ -5020,20 +4988,12 @@ QString MainWindow::getDockBaseName(const QString& title) const
 
 void MainWindow::onTabManagerAboutToCloseEditor(EditorInterface *closingEditor)
 {
-<<<<<<< HEAD
   // Drop F6 mesh ownership if the tab that produced rootGeom is closing.
   if (closingEditor == geometrySourceEditor_) {
     geometrySourceEditor_ = nullptr;
     rootGeom.reset();
   }
 
-=======
-  // Don't offer to export the last render once its tab is gone
-  if (closingEditor == rootGeomEditor) {
-    rootGeomEditor = nullptr;
-    rootGeom.reset();
-  }
->>>>>>> e2443ff633d403992967b435e84f9fd4162b90b4
   // This slots is in charge of closing properly the preview when the
   // associated editor is about to close.
   if (closingEditor == renderedEditor) {

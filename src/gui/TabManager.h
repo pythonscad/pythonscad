@@ -131,10 +131,9 @@ private:
   void finishPendingTabCloses();
 
   bool maybeSave(int);
+  [[nodiscard]] bool canCloseTabs() const;
   /// Tab title for message boxes (no `&` doubling; see getEditorTabName for QTabWidget labels).
   QString plainEditorTitleForMessages(EditorInterface *edt) const;
-  [[nodiscard]] bool canCloseTabs() const;
-  bool save(EditorInterface *edt, const QString& path);
   void saveError(const QIODevice& file, const std::string& msg, const QString& filepath);
   void applyAction(QObject *object, const std::function<void(int, EditorInterface *)>& func);
   void setTabsCloseButtonVisibility(int tabIndice, bool isVisible);
