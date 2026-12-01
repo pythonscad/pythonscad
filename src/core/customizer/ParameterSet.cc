@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <system_error>
 
 #include "core/str_utf8_wrapper.h"
 #include "utils/printutils.h"
@@ -120,4 +121,12 @@ void ParameterSets::writeToString(std::string& out) const
   std::ostringstream oss;
   boost::property_tree::write_json(oss, root);
   out = oss.str();
-}
+  // Remove a parameter set file. A file that doesn't exist is not an error.
+  void ParameterSets::removeFile(const std::string& filename)
+  {
+    std::error_code ec;
+    std::filesystem::remove(std::filesystem::u8path(filename), ec);
+    if (ec) {
+      LOG(message_group::Error, "Cannot remove Parameter Set '%1$s': %2$s", filename, ec.message());
+    }
+  }

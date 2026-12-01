@@ -26,4 +26,5 @@ public:
   void writeFile(const std::string& filename) const;
   bool readFromString(const std::string& json);
   void writeToString(std::string& out) const;
+  static void removeFile(const std::string& filename);
 };
