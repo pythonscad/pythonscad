@@ -305,7 +305,10 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   std::map<std::pair<int, int>, Vector3d> edgeNormal;  // directed edge -> normal of its tile
   bool dissolving = false;
   std::set<std::pair<int, int>> frozen_sel;  // fillet edges chosen before reshaping
+  std::set<int> seam_two_faces;  // seam vertices left with 2 faces by growAcross
   const double cos_maxgrow = cos(60.0 * M_PI / 180.0);
+  const double cos_seamgrow = cos(15.0 * M_PI / 180.0);  // max kink of a facet edge dissolved at a seam vertex
+  const double cos_seamgrow_min = cos(5.0 * M_PI / 180.0);  // min kink of a facet edge dissolved at a seam vertex
 
   auto isSelected = [&](int v) {
     return v >= 0 && v < static_cast<int>(corner_selected.size()) && corner_selected[v];
@@ -460,7 +463,6 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
 
   // Merge the neighbour across edge p->q into polygon fi.
   auto growAcross = [&](int fi, int p, int q, const std::vector<bool>& has_hole) {
-    if (isSelected(p) || isSelected(q)) return false;
     int ni = -1;
     for (size_t k = 0; k < polinds[q].size(); k++) {
       const int gi = polinds[q][k];
@@ -469,13 +471,51 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       if (g[(j + 1) % n] == p) ni = gi;
     }
     if (ni < 0 || ni == fi || faceParents[ni] != -1 || has_hole[ni]) return false;
-    for (int vtx : merged[ni])
-      if (isSelected(vtx)) return false;  // only plain surface tiles get swallowed
     const Vector3d nNear = normalOfEdge(fi, p, q), nFar = normalOfEdge(ni, q, p);
     if (nNear.normalized().dot(nFar.normalized()) < cos_minang) return false;  // feature edge
     if (nFar.normalized().dot(baseNormalOf(fi).normalized()) < cos_maxgrow) return false;
+    // Across a plain tile edge only plain surface tiles get swallowed. If the
+    // dissolved edge starts at a seam vertex (the seam crossing a facet edge
+    // of a curved wall), the far facet naturally carries the continuation of
+    // the seam; its seam vertices keep their faces (mergeAcross shares only
+    // p and q) and are checked below.
+    if (!isSelected(p) && !isSelected(q)) {
+      for (int vtx : merged[ni])
+        if (isSelected(vtx)) return false;
+    } else {
+      // Only facet edges of a curved wall (5 to 15 degrees): beyond
+      // that the merged face is too bent for one miter, and below that it is
+      // a tile edge of a smooth surface, which removeVertex / the radius
+      // limit handle. Merging there at seam vertices still leaves open
+      // edges in some cases (not understood yet).
+      const double kd = nNear.normalized().dot(nFar.normalized());
+      if (kd < cos_seamgrow || kd > cos_seamgrow_min) return false;
+    }
     IndexedFace grown;
     if (!mergeAcross(merged[fi], merged[ni], p, grown)) return false;
+    // The dissolved edge may end at a seam vertex u, typically where the
+    // seam crosses a facet edge of a curved wall and the boolean left two
+    // seam vertices right next to each other. u then keeps two faces; that
+    // is fine if both hold both of its seam edges - a plain point on the
+    // seam, mitered on both sides. Other seam vertices of the swallowed
+    // face keep their faces (mergeAcross shares only p and q).
+    auto seamOk = [&](int u, const IndexedFace& f) {
+      const int n = f.size();
+      for (int j = 0; j < n; j++)
+        if (f[j] == u) return list_included(corner_rounds[u], f[(j + 1) % n]) && list_included(corner_rounds[u], f[(j + n - 1) % n]);
+      return false;
+    };
+    for (int u : {p, q}) {
+      if (!isSelected(u)) continue;
+      if (polinds[u].size() != 3 || corner_rounds[u].size() != 2) return false;
+      int third = -1;
+      for (int gi : polinds[u])
+        if (gi != fi && gi != ni) third = gi;
+      if (third < 0 || !seamOk(u, grown) || !seamOk(u, merged[third])) return false;
+    }
+    std::vector<int> new_two;
+    for (int u : {p, q})
+      if (isSelected(u)) new_two.push_back(u);
 
     startDissolving();
     for (int k : {fi, ni}) {
@@ -509,6 +549,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     foldsOf = std::move(new_folds);
     baseNormal = std::move(new_base);
     newnormals = calcTriangleNormals(vertices_copy, merged);
+    for (int u : new_two) seam_two_faces.insert(u);
     return true;
   };
 
@@ -789,8 +830,12 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         } else if (d >= cos_minang) {
           continue;  // dont create facets when the angle conner is too small
         }
-        if (polinds[e.first.ind1].size() != 3) continue;  // start must be 3edge corner
-        if (polinds[e.first.ind2].size() != 3) continue;  // start must be 3edge corner
+        // A seam vertex sits in 3 faces (two on one side of the seam), or in
+        // 2 if growAcross merged the faces on one side of it; then both
+        // faces hold both of its seam edges and get a miter.
+        auto okCorner = [&](int u) { return polinds[u].size() == 3 || (polinds[u].size() == 2 && seam_two_faces.count(u)); };
+        if (!okCorner(e.first.ind1)) continue;  // start must be 3edge corner
+        if (!okCorner(e.first.ind2)) continue;  // start must be 3edge corner
 
         e.second.sel = 1;
         corner_rounds[e.first.ind1].push_back(e.first.ind2);
