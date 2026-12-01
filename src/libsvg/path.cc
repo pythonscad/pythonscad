@@ -164,13 +164,11 @@ void path::arc_to(path_t& path, double x1, double y1, double rx, double ry, doub
     delta -= 360;
   }
 
-  unsigned int steps;
-  if (fValues->legacy_segments) {
-    steps = static_cast<unsigned int>(std::fabs(delta) * 10.0 / 180 + 4);  // OpenSCAD 2021.01
-  } else {
-    const double rmax = std::max(rx, ry) * get_output_scale(fValues);
-    steps = fValues->getCircularSegmentCount(rmax, delta).value_or(1);
-  }
+  double rmax = std::max(rx, ry);
+  unsigned int fn =
+    fValues->getCircularSegmentCount(rmax, delta)
+      .value_or(3);  // because we are creating a section of an ellipse, not the full ellipse
+  unsigned int steps = std::max(fn, static_cast<unsigned int>((std::fabs(delta) * 10.0 / 180) + 4));
   for (unsigned int a = 0; a <= steps; ++a) {
     double phi = theta + delta * a / steps;
 
@@ -184,8 +182,13 @@ void path::arc_to(path_t& path, double x1, double y1, double rx, double ry, doub
 void path::curve_to(path_t& path, double x, double y, double cx1, double cy1, double x2, double y2,
                     void *context)
 {
+  // NOTE - this could be done better using a chord length iteration (uniform in space) to implement $fa
+  // (lot of work, little gain)
   const auto *fValues = reinterpret_cast<const fnContext *>(context);
-  const int fn = bezier_segment_count({{x, y}, {cx1, cy1}, {x2, y2}}, fValues);
+  // Prior to https://github.com/openscad/openscad/commit/f5816258db263408a7aa2feec1fafffe77644662
+  // fn was set to a fixed value of 20 where this is now used.
+  // The author decided it should never be smaller than this original value.
+  int fn = std::max(fValues->pathSegmentCount, 20);
   for (int idx = 1; idx <= fn; ++idx) {
     const double a = idx * (1.0 / (double)fn);
     const double xx = x * t(a, 2) + cx1 * 2 * t(a, 1) * a + x2 * a * a;
@@ -197,8 +200,13 @@ void path::curve_to(path_t& path, double x, double y, double cx1, double cy1, do
 void path::curve_to(path_t& path, double x, double y, double cx1, double cy1, double cx2, double cy2,
                     double x2, double y2, void *context)
 {
+  // NOTE - this could be done better using a chord length iteration (uniform in space) to implement $fa
+  // (lot of work, little gain)
   const auto *fValues = reinterpret_cast<const fnContext *>(context);
-  const int fn = bezier_segment_count({{x, y}, {cx1, cy1}, {cx2, cy2}, {x2, y2}}, fValues);
+  // Prior to https://github.com/openscad/openscad/commit/f5816258db263408a7aa2feec1fafffe77644662
+  // fn was set to a fixed value of 20 where this is now used.
+  // The author decided it should never be smaller than this original value.
+  int fn = std::max(fValues->pathSegmentCount, 20);
   for (int idx = 1; idx <= fn; ++idx) {
     const double a = idx * (1.0 / (double)fn);
     const double xx = x * t(a, 3) + cx1 * 3 * t(a, 2) * a + cx2 * 3 * t(a, 1) * a * a + x2 * a * a * a;
