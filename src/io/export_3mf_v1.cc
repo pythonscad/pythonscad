@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <memory>
 #include <ostream>
+#include <sstream>
 #include <string>
 #include <algorithm>
 
@@ -547,6 +548,12 @@ void export_3mf(const std::vector<struct Export3mfPartInfo>& infos, std::ostream
     return;
   }
 
+  // Let lib3mf write to memory, then copy the result to the output. Write errors on the output are
+  // then reported by the caller from the stream state. If a callback reported an error instead,
+  // lib3mf 1.x would throw, and its package writer's destructor would throw again while finishing
+  // the archive, which terminates the program. (lib3mf_writer_writetobuffer() would avoid the
+  // callbacks, but needs lib3mf_writer_getstreamsize(), which writes the whole model once more.)
+  std::stringstream buffer;
   result = lib3mf_writer_writetocallback(writer, (void *)lib3mf_write_callback,
                                          (void *)lib3mf_seek_callback_my, &output);
   output.flush();
@@ -554,5 +561,7 @@ void export_3mf(const std::vector<struct Export3mfPartInfo>& infos, std::ostream
   lib3mf_release(model);
   if (result != LIB3MF_OK) {
     LOG(message_group::Export_Error, "Error writing 3MF model.");
+    return;
   }
+  output << buffer.rdbuf();
 }
