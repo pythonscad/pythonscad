@@ -272,7 +272,7 @@ if [[ "${WITH_LICENSES}" -eq 1 ]]; then
     if ! "${PYTHON_BIN}" -c "import piplicenses" >/dev/null 2>&1; then
         if [[ "${BUNDLE_PY_AUTO_INSTALL_PIP_LICENSES:-0}" = "1" ]]; then
             warn "pip-licenses missing; auto-installing because BUNDLE_PY_AUTO_INSTALL_PIP_LICENSES=1"
-            "${PYTHON_BIN}" -m pip install --quiet --break-system-packages pip-licenses 2>/dev/null \
+            "${PYTHON_BIN}" -m pip install --quiet --break-system-packages "pip-licenses<6" 2>/dev/null \
                 || "${PYTHON_BIN}" -m pip install --quiet pip-licenses 2>/dev/null \
                 || "${PYTHON_BIN}" -m pip install --break-system-packages pip-licenses \
                 || die "auto-install of pip-licenses failed"
@@ -354,7 +354,10 @@ def _scoped_distributions(*args, **kwargs):
 
 md.distributions = _scoped_distributions
 
-from piplicenses import main as piplicenses_main  # noqa: E402
+try:  # pip-licenses >= 6
+    from piplicenses.__main__ import main as piplicenses_main  # noqa: E402
+except ImportError:  # pip-licenses < 6
+    from piplicenses import main as piplicenses_main  # noqa: E402
 
 sys.exit(piplicenses_main() or 0)
 WRAPPER_EOF

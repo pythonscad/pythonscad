@@ -199,7 +199,7 @@ jobs:
           # `*.dist-info` metadata directories.
           APP_BUNDLE="${STEPS_APPNAME_OUTPUTS_APP_BUNDLE}"
           BUNDLE_DEST="${APP_BUNDLE}/Contents/Resources/pythonscad-bundled-py"
-          python3 -m pip install --break-system-packages --quiet pip-licenses \
+          python3 -m pip install --break-system-packages --quiet pip-licenses<6 \
             || python3 -m pip install --quiet pip-licenses
           chmod +x ./scripts/bundle-runtime-python.sh
           ./scripts/bundle-runtime-python.sh "${BUNDLE_DEST}" --python python3
