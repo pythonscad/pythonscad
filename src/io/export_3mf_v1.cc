@@ -419,11 +419,9 @@ bool append_3mf(const std::shared_ptr<const Geometry>& geom, const Export3mfPart
 #endif
   } else if (const auto ps = std::dynamic_pointer_cast<const PolySet>(geom)) {
     return append_polyset(PolySetUtils::tessellate_faces(*ps), info, ctx);
-  } else if (std::dynamic_pointer_cast<const Polygon2d>(geom)) {
-    LOG(message_group::Export_Error, "Unsupported file format");
-    return false;
-
-  } else {
+  } else if (std::dynamic_pointer_cast<const Polygon2d>(geom)) {  // NOLINT(bugprone-branch-clone)
+    assert(false && "Unsupported file format");
+  } else {  // NOLINT(bugprone-branch-clone)
     assert(false && "Not implemented");
   }
 
@@ -537,9 +535,6 @@ void export_3mf(const std::vector<struct Export3mfPartInfo>& infos, std::ostream
       if (ctx.model) lib3mf_release(model);
       return;
     }
-    //  if (!append_3mf(geom, ctx)) {
-    //    if (ctx.model) lib3mf_release(model);
-    //    return;
   }
 
   PLib3MFModelWriter *writer;
@@ -555,8 +550,7 @@ void export_3mf(const std::vector<struct Export3mfPartInfo>& infos, std::ostream
   // callbacks, but needs lib3mf_writer_getstreamsize(), which writes the whole model once more.)
   std::stringstream buffer;
   result = lib3mf_writer_writetocallback(writer, (void *)lib3mf_write_callback,
-                                         (void *)lib3mf_seek_callback_my, &output);
-  output.flush();
+                                         (void *)lib3mf_seek_callback_my, &buffer);
   lib3mf_release(writer);
   lib3mf_release(model);
   if (result != LIB3MF_OK) {
