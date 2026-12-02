@@ -143,7 +143,7 @@ jobs:
       - name: Install MSYS2 psutil and uv for IPython 9 bundle
         run: |
           pacboy -S --noconfirm --needed python-psutil:p uv:p
-          python -m pip install --quiet pip-licenses<6
+          python -m pip install --quiet "pip-licenses<6"
 
       - name: Bundle runtime Python deps (IPython) into build tree
         run: |
