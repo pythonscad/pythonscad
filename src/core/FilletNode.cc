@@ -816,6 +816,19 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     const double sn = 0.5 * (d.cross(tx).norm() + d.cross(ty).norm());
     return d / std::max(sn, 0.1);
   };
+  // The miter of a nearly straight seam corner is ill-conditioned: the
+  // bisector of the two seam edges, with its corrections, can leave the
+  // face plane (seen: 18 degrees, the foot 0.06 inside the sphere). Where it
+  // differs from the miter point in the face plane (the one predicted for
+  // the radius checks) by more than 5 degrees, take that one instead.
+  auto inPlaneMiter = [&](int u, int fi, int x, int y, const Vector3d& e) -> Vector3d {
+    const int o = outerOf(fi);
+    const Vector3d nb = (dissolving ? baseNormalOf(o) : polyNormal(merged[fi])).normalized();
+    const Vector3d pf = predictFoot(u, x, y, nb, 1.0) - vertices_copy[u];
+    if (pf.norm() < 1e-9) return e;
+    if (pf.normalized().dot(e.normalized()) > cos(5.0 * M_PI / 180.0)) return e;
+    return pf;
+  };
   auto useLocalMiter = [&](int u, int fi, int x, int y) {
     if (faceParents[fi] != -1) return false;
     if (seam_two_faces.count(u)) return true;
@@ -1406,6 +1419,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       const bool twoB1 = miterB1 && useLocalMiter(e.first.ind1, e.second.faceb, e.first.ind2, indposbo);
       if (twoA1) e_fa1 = localMiter(e.first.ind1, e.second.facea, indposao, e.first.ind2);
       if (twoB1) e_fb1 = localMiter(e.first.ind1, e.second.faceb, e.first.ind2, indposbo);
+      if (miterA1 && !twoA1 && fanf > 0) e_fa1 = inPlaneMiter(e.first.ind1, e.second.facea, indposao, e.first.ind2, e_fa1);
+      if (miterB1 && !twoB1 && fbnf > 0) e_fb1 = inPlaneMiter(e.first.ind1, e.second.faceb, e.first.ind2, indposbo, e_fb1);
       e_fa1 *= r_corner[e.first.ind1];
       e_fb1 *= r_corner[e.first.ind1];
       if (dissolving) {
@@ -1482,6 +1497,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       const bool twoB2 = miterB2 && useLocalMiter(e.first.ind2, e.second.faceb, indposbo, e.first.ind1);
       if (twoA2) e_fa2 = localMiter(e.first.ind2, e.second.facea, e.first.ind1, indposao);
       if (twoB2) e_fb2 = localMiter(e.first.ind2, e.second.faceb, indposbo, e.first.ind1);
+      if (miterA2 && !twoA2 && fanf > 0) e_fa2 = inPlaneMiter(e.first.ind2, e.second.facea, e.first.ind1, indposao, e_fa2);
+      if (miterB2 && !twoB2 && fbnf > 0) e_fb2 = inPlaneMiter(e.first.ind2, e.second.faceb, indposbo, e.first.ind1, e_fb2);
       e_fa2 *= r_corner[e.first.ind2];
       e_fb2 *= r_corner[e.first.ind2];
       if (dissolving) {
