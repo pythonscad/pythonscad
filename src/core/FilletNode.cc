@@ -570,6 +570,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   // why x must be nearly flat (FLAT_DEG).
   constexpr double FLAT_DEG = 5.0;
   const double cos_flat = cos(FLAT_DEG * M_PI / 180.0);
+  // right next to the seam the removal moves the surface only within a
+  // fraction of r; thin sliver tiles there have imprecise normals
+  const double cos_flat_near = cos(15.0 * M_PI / 180.0);
   auto removeVertex = [&](int x, int split_from, int keep_face, const std::vector<bool>& has_hole) {
     // a pass-through vertex (two faces) may go as well, when splitting
     if (isSelected(x) || polinds[x].size() < (split_from >= 0 ? 2u : 3u)) return false;
@@ -601,7 +604,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     if (outFace.size() != star.size() || inFace.size() != star.size()) return false;
     for (size_t i = 0; i < nstar.size(); i++)
       for (size_t j = i + 1; j < nstar.size(); j++)
-        if (nstar[i].dot(nstar[j]) < cos_flat) return false;
+        if (nstar[i].dot(nstar[j]) < (near_seam ? cos_flat_near : cos_flat)) return false;
     navg.normalize();
     if (keep_face >= 0 && !list_included(std::vector<int>(star.begin(), star.end()), keep_face)) return false;
 
