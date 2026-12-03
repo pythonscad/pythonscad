@@ -1165,6 +1165,28 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           }
         }
       }
+      // On the non-mitered faces the fillet boundary runs along the
+      // ordinary edge v->o. If that edge runs almost along the seam, the
+      // foot lands far away along it (r / sin) and the bevel is skewed:
+      // dissolve the edge, then v holds both seam edges in one face and gets
+      // a proper miter (see growAcross).
+      for (size_t v = 0; v < corner_rounds.size() && !improved; v++) {
+        if (corner_rounds[v].size() != 2) continue;
+        for (size_t k = 0; k < polinds[v].size() && !improved; k++) {
+          const int fi = polinds[v][k];
+          const auto& f = merged[fi];
+          const int n = f.size(), j = polposs[v][k];
+          const int a = f[(j + n - 1) % n], o = f[(j + 1) % n];
+          if (!list_included(corner_rounds[v], a) || list_included(corner_rounds[v], o) || isSelected(o)) continue;
+          const Vector3d u = (vertices_copy[o] - vertices_copy[v]).normalized();
+          const double sn = u.cross((vertices_copy[a] - vertices_copy[v]).normalized()).norm();
+          if (sn >= 0.5 || sn < 0.05) continue;
+          // only if the skewed foot would really land on that edge; if the
+          // edge is too short, the radius limit / removeVertex deal with it
+          if (std::fabs(r_) / sn > (vertices_copy[o] - vertices_copy[v]).norm()) continue;
+          if (growAcross(fi, (int)v, o, has_hole)) improved = true;
+        }
+      }
       // On a non-mitered face the boundary runs along the ordinary edge
       // v->o. If that edge is too short, remove o (see removeVertex): the
       // edge is replaced by a longer diagonal from v.
