@@ -872,6 +872,52 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       LOG(message_group::Warning,
           "Resulting fillet is not manifold anymore, further processing might be inaccurate");
 
+    // A plain vertex practically on the seam (a sphere vertex a hair's
+    // breadth off the letter wall, closer than r/20 to a seam vertex)
+    // squeezes the fillet there to nothing and cannot be removed without
+    // cutting the seam in several places. Weld it onto that seam vertex.
+    if (!dissolving) {
+      bool welded = false;
+      for (size_t fi = 0; fi < merged.size() && !welded; fi++) {
+        const auto& f = merged[fi];
+        for (size_t j = 0; j < f.size() && !welded; j++) {
+          const int a = f[j], b = f[(j + 1) % f.size()];
+          if (corner_selected[a] == corner_selected[b]) continue;
+          const int s = corner_selected[a] ? a : b, x = corner_selected[a] ? b : a;
+          if ((vertices_copy[x] - vertices_copy[s]).norm() >= 0.05 * std::fabs(r_)) continue;
+          if (faceParents[fi] >= 0) continue;
+          std::vector<IndexedFace> new_merged;
+          std::vector<int> new_parents, old_to_new(merged.size(), -1);
+          for (size_t i = 0; i < merged.size(); i++) {
+            IndexedFace g;
+            for (int w : merged[i]) {
+              const int ww = (w == x) ? s : w;
+              if (g.empty() || g.back() != ww) g.push_back(ww);
+            }
+            while (g.size() > 1 && g.front() == g.back()) g.pop_back();
+            if (g.size() < 3) continue;
+            old_to_new[i] = new_merged.size();
+            new_merged.push_back(g);
+          }
+          for (size_t i = 0; i < merged.size(); i++)
+            if (old_to_new[i] >= 0) new_parents.push_back(faceParents[i] >= 0 ? old_to_new[faceParents[i]] : -1);
+          bool bad_parent = false;  // a face with holes must not vanish
+          for (size_t i = 0; i < merged.size(); i++)
+            if (old_to_new[i] < 0 && std::find(faceParents.begin(), faceParents.end(), (int)i) != faceParents.end()) bad_parent = true;
+          EdgeKey failed;
+          if (bad_parent || !validateFilletEdgePairs(new_merged, failed)) continue;
+          merged = std::move(new_merged);
+          faceParents = std::move(new_parents);
+          newnormals = calcTriangleNormals(vertices_copy, merged);
+          welded = true;
+        }
+      }
+      if (welded) {
+        improved = true;
+        continue;
+      }
+    }
+
     // A seam vertex already in only 2 faces in the input (a pass-through
     // vertex of the letter outline: both faces hold both of its edges) is
     // a 2-face seam vertex like those growAcross makes.
@@ -1352,6 +1398,63 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         const double frac = far_is_fillet ? MAX_SETBACK_FRACTION_SHARED
                                           : (dissolving ? MAX_SETBACK_FRACTION_RESHAPED : MAX_SETBACK_FRACTION_FREE);
         const double allowed = frac * len * sn;
+        if (allowed < std::fabs(r_corner[v])) r_corner[v] = std::copysign(allowed, r_);
+      }
+    }
+  }
+
+  // Seam across the face: where the face between two parts of the seam (e.g.
+  // the narrow sphere wedge between the strokes of a "y") is narrower than
+  // two fillets, the feet from both sides would cross. Limit the radius so
+  // the foot stays within half the distance to the seam straight ahead, on
+  // the mitered face (miter direction) as well as on the others (along the
+  // ordinary edge).
+  for (size_t v = 0; v < corner_rounds.size(); v++) {
+    if (corner_rounds[v].size() != 2) continue;
+    for (size_t k = 0; k < polinds[v].size(); k++) {
+      const int fi = polinds[v][k];
+      const auto& f = merged[fi];
+      const int n = f.size(), j = polposs[v][k];
+      const int a = f[(j + n - 1) % n], b = f[(j + 1) % n];
+      const bool ina = list_included(corner_rounds[v], a), inb = list_included(corner_rounds[v], b);
+      Vector3d d;  // foot of radius 1
+      if (ina && inb) {
+        const int outer = outerOf(fi);
+        const Vector3d nb = (dissolving ? baseNormalOf(outer) : polyNormal(merged[outer])).normalized();
+        d = predictFoot((int)v, a, b, nb, 1.0) - vertices_copy[v];
+      } else if (ina != inb) {
+        const int o = ina ? b : a, sv = ina ? a : b;
+        if (isSelected(o)) continue;
+        const Vector3d u = (vertices_copy[o] - vertices_copy[v]).normalized();
+        const double sn = u.cross((vertices_copy[sv] - vertices_copy[v]).normalized()).norm();
+        if (sn < MIN_SIN_SETBACK) continue;
+        d = u / sn;
+      } else {
+        continue;
+      }
+      const double dl = d.norm();
+      if (dl < 1e-9) continue;
+      const Vector3d dn = d / dl;
+      // v's seam direction in face order (a -> v -> b; on a non-mitered face
+      // only one of the two edges is a seam edge)
+      const Vector3d tv = (ina && inb ? Vector3d(vertices_copy[b] - vertices_copy[a])
+                           : ina      ? Vector3d(vertices_copy[v] - vertices_copy[a])
+                                      : Vector3d(vertices_copy[b] - vertices_copy[v]))
+                            .normalized();
+      for (int i = 0; i < n; i++) {
+        const int w1 = f[i], w2 = f[(i + 1) % n];
+        if (!isSelected(w1) || !isSelected(w2)) continue;
+        if (w1 == (int)v || w2 == (int)v || list_included(corner_rounds[v], w1) || list_included(corner_rounds[v], w2)) continue;
+        // closest point of that seam edge
+        const Vector3d p0 = vertices_copy[w1], e = vertices_copy[w2] - p0;
+        // only the opposite side of a channel: that part of the face boundary
+        // runs against v's (a zigzagging seam runs along)
+        if (e.normalized().dot(tv) > -0.5) continue;
+        const double t = std::clamp((vertices_copy[v] - p0).dot(e) / std::max(e.squaredNorm(), 1e-18), 0.0, 1.0);
+        const Vector3d vec = p0 + t * e - vertices_copy[v];
+        const double L = vec.norm();
+        if (L < 1e-9 || vec.dot(dn) < 0.7 * L) continue;
+        const double allowed = 0.49 * L / dl;
         if (allowed < std::fabs(r_corner[v])) r_corner[v] = std::copysign(allowed, r_);
       }
     }
