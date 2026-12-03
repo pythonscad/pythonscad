@@ -178,13 +178,9 @@ std::shared_ptr<PolySet> ManifoldGeometry::toPolySet() const
     if (colorIt == originalIDToColor_.end()) {
       return getFaceFrontColorIndex();
     }
-    Color4f color = colorIt->second;
-    if (!color.isValid()) {
-      const auto front = ColorMap::getColor(*colorScheme, RenderColor::CGAL_FACE_FRONT_COLOR);
-      if (!color.hasRgb()) color.setRgb(front.r(), front.g(), front.b());
-      if (!color.hasAlpha()) color.setAlpha(front.a());
-    }
-
+    // Partially specified colors (e.g. alpha only) are kept as-is and resolved against the
+    // color scheme at display/export time (see Color4f::resolved()).
+    const Color4f& color = colorIt->second;
     auto pair = colorToIndex.insert({color, ps->colors.size()});
     if (pair.second) {
       ps->colors.push_back(color);
