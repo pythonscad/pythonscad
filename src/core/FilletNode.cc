@@ -864,6 +864,17 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       LOG(message_group::Warning,
           "Resulting fillet is not manifold anymore, further processing might be inaccurate");
 
+    // A seam vertex already in only 2 faces in the input (a pass-through
+    // vertex of the letter outline: both faces hold both of its edges) is
+    // a 2-face seam vertex like those growAcross makes.
+    for (size_t u = 0; u < vertices_copy.size(); u++) {
+      if (!corner_selected[u] || polinds[u].size() != 2 || seam_two_faces.count(u)) continue;
+      const auto& f0 = merged[polinds[u][0]];
+      const auto& f1 = merged[polinds[u][1]];
+      const int n0 = f0.size(), j0 = polposs[u][0], n1 = f1.size(), j1 = polposs[u][1];
+      if (f0[(j0 + 1) % n0] == f1[(j1 + n1 - 1) % n1] && f0[(j0 + n0 - 1) % n0] == f1[(j1 + 1) % n1]) seam_two_faces.insert(u);
+    }
+
     // A seam vertex in 4 faces: the seam passes exactly through the end of a
     // facet edge on both of its sides (e.g. where a vertical facet edge of a
     // curved letter wall meets the sphere exactly at a tile edge). No face
