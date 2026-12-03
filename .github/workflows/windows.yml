@@ -92,7 +92,7 @@ jobs:
       - name: Smoke test runtime Python bundle (IPython 9 + MSYS2 psutil)
         run: |
           pacboy -S --noconfirm --needed python-psutil:p uv:p
-          python -m pip install --quiet pip-licenses
+          python -m pip install --quiet "pip-licenses<6"
           chmod +x ./scripts/bundle-runtime-python.sh
           ./scripts/bundle-runtime-python.sh /tmp/pythonscad-bundled-py-test --python python
 

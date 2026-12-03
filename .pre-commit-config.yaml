@@ -57,7 +57,7 @@ repos:
           # broken). These are third-party build artifacts we ship verbatim.
           - id: clang-format
             args: ["--style=file"]
-            exclude: ^(wasm-test/vendor|tests/data)/
+            exclude: ^(wasm-test/vendor|tests/data|tests/regression)/
     - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
       rev: v9.27.0
       hooks:
