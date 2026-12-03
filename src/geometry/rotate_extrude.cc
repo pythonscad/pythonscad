@@ -33,7 +33,7 @@ static std::unique_ptr<PolySet> assemblePolySetForManifold(
   std::vector<Color4f>& colors, std::vector<int> color_indices, bool closed, int convexity,
   int index_offset, bool flip_faces)
 {
-  auto final_polyset = std::make_unique<PolySet>(3, false);
+  auto final_polyset = std::make_unique<PolySet>(3);
   final_polyset->setTriangular(true);
   final_polyset->setConvexity(convexity);
   final_polyset->vertices = std::move(vertices);
