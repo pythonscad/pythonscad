@@ -1162,9 +1162,21 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           if (outer == fi && useLocalMiter(v, fi, a, b)) m = vertices_copy[v] + std::fabs(r_) * localMiter(v, fi, a, b);
           else m = applyFolds(outer, vertices_copy[v], predictFoot(v, a, b, nb, std::fabs(r_)), nb);
           int ep, eq;
-          if (footOutside(outer, vertices_copy[v], m, ep, eq) && growAcross(outer, ep, eq, has_hole)) {
+          if (!footOutside(outer, vertices_copy[v], m, ep, eq)) continue;
+          if (growAcross(outer, ep, eq, has_hole)) {
             improved = true;
             break;
+          }
+          // The foot leaves through a tile edge that starts at a seam vertex
+          // s and cannot be dissolved (its plain end would be left between
+          // two polygons only): remove the plain end instead, splitting its
+          // tiles by a diagonal from s.
+          if (isSelected(ep) != isSelected(eq)) {
+            const int sv = isSelected(ep) ? ep : eq, x = isSelected(ep) ? eq : ep;
+            if (removeVertex(x, sv, -1, has_hole)) {
+              improved = true;
+              break;
+            }
           }
         }
       }
