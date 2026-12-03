@@ -678,7 +678,12 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       // v plus at most one more seam vertex (the seam cutting off the tile
       // corner). More means the seam winds around x; a fan right through it
       // would let fillets from different parts of the seam overlap.
-      if (cut.size() > 2) return false;
+      // Seam vertices of another, distant part of the seam (across a gap
+      // between strokes) do not count.
+      int cut_near = 0;
+      for (int c : cut)
+        if ((vertices_copy[ring[c]] - vertices_copy[x]).norm() < 3 * std::fabs(r_)) cut_near++;
+      if (cut_near > 2) return false;
       std::vector<int> cuts{iw};  // in ring order starting at w
       for (int k = 1; k < nr; k++)
         if (list_included(cut, (iw + k) % nr)) cuts.push_back((iw + k) % nr);
