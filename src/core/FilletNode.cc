@@ -637,6 +637,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     }
 
     std::vector<IndexedFace> pieces;
+    std::set<int> cut_far;  // distant seam vertices left with one face less
     const int nr = ring.size();
     auto facesWith = [&](int u) {
       int c = 0;
@@ -656,7 +657,15 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         if (isSelected(ring[i]) && facesWith(ring[i]) >= 2) cut.push_back(i);
       }
       if (iv < 0 || nr < 4 || !list_included(cut, iv)) return false;
-      const Vector3d ahead = (vertices_copy[x] - vertices_copy[split_from]).normalized();
+      // straight ahead: away from the seam, perpendicular to it (a skewed
+      // diagonal would become a skewed fillet boundary)
+      Vector3d ahead = vertices_copy[x] - vertices_copy[split_from];
+      if (corner_rounds.size() > (size_t)split_from && corner_rounds[split_from].size() == 2) {
+        const Vector3d t = (vertices_copy[corner_rounds[split_from][1]] - vertices_copy[corner_rounds[split_from][0]]).normalized();
+        const Vector3d perp = ahead - ahead.dot(t) * t;
+        if (perp.norm() > 0.2 * ahead.norm()) ahead = perp;
+      }
+      ahead.normalize();
       int iw = -1;
       double best = -2;
       for (int i = 0; i < nr; i++) {
@@ -683,7 +692,35 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       int cut_near = 0;
       for (int c : cut)
         if ((vertices_copy[ring[c]] - vertices_copy[x]).norm() < 3 * std::fabs(r_)) cut_near++;
-      if (cut_near > 2) return false;
+      if (cut_near > 2) {
+        // Still too many: if only two are really close (within 2 r), split
+        // just for those. The others (across a narrow gap, e.g. inside an
+        // "n") are not cut - a diagonal to them would cross the gap; they
+        // stay in two faces, both holding both of their seam edges, and the
+        // radius limit across the face keeps the fillets apart.
+        std::vector<int> near, far;
+        for (int c : cut)
+          ((vertices_copy[ring[c]] - vertices_copy[x]).norm() < 2 * std::fabs(r_) ? near : far).push_back(c);
+        if (near.size() > 2 || !list_included(near, iv)) return false;
+        for (int c : far) cut_far.insert(ring[c]);
+        cut = near;
+        // w must not sit next to the remaining cuts only
+        iw = -1;
+        best = -2;
+        for (int i = 0; i < nr; i++) {
+          if (isSelected(ring[i])) continue;
+          bool adjacent = false;
+          for (int c : cut)
+            if (i == c || i == (c + 1) % nr || (i + 1) % nr == c) adjacent = true;
+          if (adjacent) continue;
+          const double d = (vertices_copy[ring[i]] - vertices_copy[split_from]).normalized().dot(ahead);
+          if (d > best) {
+            best = d;
+            iw = i;
+          }
+        }
+        if (iw < 0) return false;
+      }
       std::vector<int> cuts{iw};  // in ring order starting at w
       for (int k = 1; k < nr; k++)
         if (list_included(cut, (iw + k) % nr)) cuts.push_back((iw + k) % nr);
@@ -703,12 +740,12 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
 
     // seam vertices keep their number of faces
     for (int u : ring) {
-      if (!isSelected(u)) continue;
       const int before = facesWith(u);
       int after = 0;
       for (const auto& p : pieces)
         if (std::find(p.begin(), p.end(), u) != p.end()) after++;
-      if (before != after) return false;
+      if (!isSelected(u)) continue;
+      if (before != after && !(cut_far.count(u) && before == 2 && after == 1 && polinds[u].size() == 3)) return false;
     }
 
     // pieces must be simple and keep the orientation (projected on navg);
@@ -1924,6 +1961,43 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   }
   //
   auto result = builder.build();
+
+  // Two non-planar polygons meeting at a pass-through vertex can both be
+  // tessellated with the same triangle, once in each orientation: a fin of
+  // zero volume. Drop such pairs.
+  if (result) {
+    std::map<std::array<int, 3>, std::vector<size_t>> tri_of;
+    for (size_t i = 0; i < result->indices.size(); i++) {
+      const auto& t = result->indices[i];
+      if (t.size() != 3) continue;
+      std::array<int, 3> k{t[0], t[1], t[2]};
+      std::sort(k.begin(), k.end());
+      tri_of[k].push_back(i);
+    }
+    auto orient = [&](size_t i) {  // +1 / -1: cyclic order relative to sorted
+      const auto& t = result->indices[i];
+      const int m = std::min_element(t.begin(), t.end()) - t.begin();
+      return t[(m + 1) % 3] < t[(m + 2) % 3] ? 1 : -1;
+    };
+    std::vector<bool> drop(result->indices.size(), false);
+    for (const auto& [k, list] : tri_of) {
+      std::vector<size_t> pos, neg;
+      for (size_t i : list) (orient(i) > 0 ? pos : neg).push_back(i);
+      for (size_t q = 0; q < std::min(pos.size(), neg.size()); q++) drop[pos[q]] = drop[neg[q]] = true;
+    }
+    if (std::find(drop.begin(), drop.end(), true) != drop.end()) {
+      const bool colored = result->color_indices.size() == result->indices.size();
+      std::vector<IndexedFace> kept;
+      std::vector<int32_t> kept_colors;
+      for (size_t i = 0; i < result->indices.size(); i++) {
+        if (drop[i]) continue;
+        kept.push_back(result->indices[i]);
+        if (colored) kept_colors.push_back(result->color_indices[i]);
+      }
+      result->indices = std::move(kept);
+      if (colored) result->color_indices = std::move(kept_colors);
+    }
+  }
 
   return result;
 }
