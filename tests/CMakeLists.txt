@@ -1140,6 +1140,10 @@ add_cmdline_test(linear_extrude-segments OPENSCAD SUFFIX obj FILES ${LINEAR_EXTR
 endif()
 add_cmdline_test(export-pov-as-is        EXPERIMENTAL OPENSCAD SUFFIX pov FILES ${EXPORT_POV_TEST_FILES} ARGS --backend=manifold --trust-python)
 
+# A 3MF file with an empty mesh object still imports its other objects.
+if (ENABLE_LIB3MF_TESTS)
+  add_cmdline_test(import-3mf-empty-mesh OPENSCAD SUFFIX obj FILES ${TEST_SCAD_DIR}/3mf/3mf-import-empty-mesh.scad)
+endif()
 if (ENABLE_LIB3MF_TESTS)
 add_cmdline_test(export-3mf              EXPERIMENTAL OPENSCAD SUFFIX 3mf FILES ${EXPORT_3MF_LAZY_UNION_TEST_FILES} ARGS --enable=lazy-union)
 endif()
