@@ -22,6 +22,8 @@
 #include "geometry/Polygon2d.h"
 #include "geometry/linalg.h"
 #include "geometry/manifold/manifoldutils.h"
+#include "glview/ColorMap.h"
+#include "glview/RenderSettings.h"
 #include "utils/printutils.h"
 #ifdef ENABLE_CGAL
 #include "geometry/cgal/cgalutils.h"
@@ -142,6 +144,7 @@ std::shared_ptr<PolySet> ManifoldGeometry::toPolySet() const
   ps->colors.reserve(originalIDToColor_.size());
   ps->color_indices.reserve(ps->indices.size());
 
+  auto colorScheme = ColorMap::instance().findColorScheme(RenderSettings::inst()->colorscheme);
   int32_t faceFrontColorIndex = -1;
   int32_t faceBackColorIndex = -1;
 
