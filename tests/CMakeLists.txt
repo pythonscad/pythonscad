@@ -1257,6 +1257,7 @@ if(EXPERIMENTAL)
 endif()
 # Hardwarning Test
 add_failing_test(hardwarnings          SUFFIX echo FILES ${TEST_SCAD_DIR}/misc/errors-warnings.scad ARGS --retval=1 --hardwarnings --trust-python)
+add_failing_test(hardwarnings-cgal     SUFFIX stl  FILES ${TEST_SCAD_DIR}/3D/misc/minkowski-quantize-warning.scad ARGS --retval=1 --backend=cgal --hardwarnings --trust-python)
 
 # Verify that test framework is paying attention to alpha channel, issue 1492
 #add_cmdline_test(openscad-colorscheme-cornfield-alphafail  ARGS --colorscheme=Cornfield SUFFIX png FILES ${EXAMPLES_DIR}/Basics/logo.scad)
