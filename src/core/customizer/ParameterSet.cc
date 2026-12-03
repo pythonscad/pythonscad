@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <system_error>
 
 #include "core/str_utf8_wrapper.h"
 #include "utils/printutils.h"
@@ -75,6 +76,15 @@ void ParameterSets::writeFile(const std::string& filename) const
   }
 }
 
+// Remove a parameter set file. A file that doesn't exist is not an error.
+void ParameterSets::removeFile(const std::string& filename)
+{
+  std::error_code ec;
+  std::filesystem::remove(std::filesystem::u8path(filename), ec);
+  if (ec) {
+    LOG(message_group::Error, "Cannot remove Parameter Set '%1$s': %2$s", filename, ec.message());
+  }
+}
 bool ParameterSets::readFromString(const std::string& json)
 {
   boost::property_tree::ptree root;

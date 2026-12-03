@@ -21,7 +21,13 @@ Mesh a signed distance function (libfive expression) into a solid that PythonSCA
 | `exp` | libfive tree | A libfive expression (SDF formula) |
 | `min` | `[x, y, z]` | Minimum corner of the bounding box |
 | `max` | `[x, y, z]` | Maximum corner of the bounding box |
-| `res` | float | Resolution (higher = finer mesh) |
+| `res` | float | Resolution in cells per unit length, default `10`. The smallest cell size is `1/res`, so `res=10` meshes with 0.1 mm cells. Higher = finer mesh. |
+
+!!! tip "Choosing `res`"
+    `res` is *not* a cell size: `res=0.1` means 10 mm cells and usually loses most of the geometry.
+    Pick `1/res` at about half of the smallest feature you want to keep
+    (for surface waves: at least 8 cells per wavelength, i.e. `res >= 8 / wavelength`).
+    Doubling `res` costs roughly 4x the time.
 
 **Examples:**
 

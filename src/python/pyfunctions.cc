@@ -708,7 +708,9 @@ PyMethodDef PyOpenSCADFunctions[] = {
   {"frep", (PyCFunction)python_frep, METH_VARARGS | METH_KEYWORDS,
    "Implicit surface (F-Rep) from an expression.\n"
    "frep(exp, min=[x, y, z], max=[x, y, z])\n"
-   "frep(exp, min=[x, y, z], max=[x, y, z], res=0.1)"},
+   "frep(exp, min=[x, y, z], max=[x, y, z], res=10)\n"
+   "res: resolution in cells per unit length (default 10),\n"
+   "     smallest cell size is 1/res"},
   {"ifrep", (PyCFunction)python_ifrep, METH_VARARGS | METH_KEYWORDS,
    "Convert a mesh back into an implicit surface.\n"
    "ifrep(obj)"},

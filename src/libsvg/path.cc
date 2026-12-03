@@ -79,6 +79,40 @@ static double vector_angle(double ux, double uy, double vx, double vy)
   return angle;
 }
 
+/*!
+   Returns the number of segments for a Bézier curve with the given control points.
+
+   The curve is treated like a circular arc with the same length and the same total
+   turning angle, so that $fn, $fa and $fs give the same result as for a circle.
+   Both are estimated from the control polygon: the turning angle of the control
+   polygon bounds the curve's total turning, and the average of the chord and the
+   control polygon length approximates the arc length.
+ */
+int path::bezier_segment_count(const std::vector<Eigen::Vector2d>& points, const fnContext *ctx)
+{
+  if (ctx->legacy_segments) return 20;  // OpenSCAD 2021.01
+
+  double polygon_length = 0.0;
+  double turning = 0.0;  // degrees
+  Eigen::Vector2d prev_dir{0, 0};
+  for (size_t i = 1; i < points.size(); ++i) {
+    const Eigen::Vector2d d = points[i] - points[i - 1];
+    const double len = d.norm();
+    if (len == 0.0) continue;
+    polygon_length += len;
+    if (prev_dir.squaredNorm() > 0.0) {
+      const double cross = prev_dir.x() * d.y() - prev_dir.y() * d.x();
+      turning += std::fabs(atan2_degrees(cross, prev_dir.dot(d)));
+    }
+    prev_dir = d;
+  }
+  const double chord = (points.back() - points.front()).norm();
+  const double length = (chord + polygon_length) / 2.0 * get_output_scale(ctx);
+  if (turning < 1e-6 || length <= 0.0) return 1;
+  const double radius = length / (turning * M_DEG2RAD);
+  return ctx->getCircularSegmentCount(radius, turning).value_or(1);
+}
+
 void path::arc_to(path_t& path, double x1, double y1, double rx, double ry, double x2, double y2,
                   double angle, bool large, bool sweep, void *context)
 {
