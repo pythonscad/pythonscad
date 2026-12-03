@@ -870,14 +870,15 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     // holds both seam edges, so the vertex would drop out of the seam and
     // the fillet would end on both sides of it, leaving a notch. Merge the
     // two faces across the flatter of its two plain edges; then it is an
-    // ordinary seam vertex in 3 faces.
+    // ordinary seam vertex in 3 faces. With more faces (a sphere vertex
+    // lying right on the letter wall) this repeats until 3 are left.
     if (!dissolving) {
       bool merged4 = false;
       std::vector<bool> has_child(merged.size(), false);
       for (int p : faceParents)
         if (p >= 0) has_child[p] = true;
       for (size_t u = 0; u < vertices_copy.size() && !merged4; u++) {
-        if (!corner_selected[u] || polinds[u].size() != 4) continue;
+        if (!corner_selected[u] || polinds[u].size() < 4) continue;
         int nsharp = 0, best_f = -1, best_g = -1, best_w = -1;
         double best_d = -2;
         for (size_t k = 0; k < polinds[u].size(); k++) {
@@ -896,8 +897,10 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
             else nsharp = -100;  // a feature edge leaving the seam
             continue;
           }
-          if (d > best_d) {
-            best_d = d;
+          // rather not towards another seam vertex: it would lose a face
+          const double score = d - (corner_selected[w] ? 1.0 : 0.0);
+          if (score > best_d) {
+            best_d = score;
             best_f = polinds[u][k];
             best_w = w;
             best_g = it->second.facea == best_f ? it->second.faceb : it->second.facea;
@@ -1177,13 +1180,19 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           const auto& f = merged[fi];
           const int n = f.size(), j = polposs[v][k];
           const int a = f[(j + n - 1) % n], o = f[(j + 1) % n];
-          if (!list_included(corner_rounds[v], a) || list_included(corner_rounds[v], o) || isSelected(o)) continue;
+          if (!list_included(corner_rounds[v], a) || list_included(corner_rounds[v], o)) continue;
           const Vector3d u = (vertices_copy[o] - vertices_copy[v]).normalized();
           const double sn = u.cross((vertices_copy[a] - vertices_copy[v]).normalized()).norm();
-          if (sn >= 0.5 || sn < 0.05) continue;
-          // only if the skewed foot would really land on that edge; if the
-          // edge is too short, the radius limit / removeVertex deal with it
-          if (std::fabs(r_) / sn > (vertices_copy[o] - vertices_copy[v]).norm()) continue;
+          if (sn >= 0.5) continue;
+          // A chord to another seam vertex (the seam doubling back past a
+          // sliver tile): the setback along it collapses the radius, so it
+          // is dissolved whatever its length.
+          if (!isSelected(o)) {
+            if (sn < 0.05) continue;
+            // only if the skewed foot would really land on that edge; if the
+            // edge is too short, the radius limit / removeVertex deal with it
+            if (std::fabs(r_) / sn > (vertices_copy[o] - vertices_copy[v]).norm()) continue;
+          }
           if (growAcross(fi, (int)v, o, has_hole)) improved = true;
         }
       }
