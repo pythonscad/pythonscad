@@ -1217,7 +1217,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
             if (sn < 0.05) continue;
             // only if the skewed foot would really land on that edge; if the
             // edge is too short, the radius limit / removeVertex deal with it
-            if (std::fabs(r_) / sn > (vertices_copy[o] - vertices_copy[v]).norm()) continue;
+            // (or nearly: up to twice its length; the radius limit would
+            // otherwise cut the radius a lot over a long stretch)
+            if (std::fabs(r_) / sn > 2 * (vertices_copy[o] - vertices_copy[v]).norm()) continue;
           }
           if (growAcross(fi, (int)v, o, has_hole)) improved = true;
         }
