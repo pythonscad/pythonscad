@@ -297,17 +297,18 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   // feature edges stay. No vertex moves.
   // ---------------------------------------------------------------------
   struct Fold {
-    int p, q;               // dissolved edge, p->q as seen from the growing polygon
-    Vector3d nNear, nFar;   // tile normals on the near / far side of it
+    int p, q;              // dissolved edge, p->q as seen from the growing polygon
+    Vector3d nNear, nFar;  // tile normals on the near / far side of it
   };
-  std::vector<std::vector<Fold>> foldsOf;  // per merged polygon, in merge order
-  std::vector<Vector3d> baseNormal;        // normal of the tile a polygon started as
+  std::vector<std::vector<Fold>> foldsOf;              // per merged polygon, in merge order
+  std::vector<Vector3d> baseNormal;                    // normal of the tile a polygon started as
   std::map<std::pair<int, int>, Vector3d> edgeNormal;  // directed edge -> normal of its tile
   bool dissolving = false;
   std::set<std::pair<int, int>> frozen_sel;  // fillet edges chosen before reshaping
-  std::set<int> seam_two_faces;  // seam vertices left with 2 faces by growAcross
+  std::set<int> seam_two_faces;              // seam vertices left with 2 faces by growAcross
   const double cos_maxgrow = cos(60.0 * M_PI / 180.0);
-  const double cos_seamgrow = cos(15.0 * M_PI / 180.0);  // max kink of a facet edge dissolved at a seam vertex
+  const double cos_seamgrow =
+    cos(15.0 * M_PI / 180.0);  // max kink of a facet edge dissolved at a seam vertex
 
   auto isSelected = [&](int v) {
     return v >= 0 && v < static_cast<int>(corner_selected.size()) && corner_selected[v];
@@ -372,14 +373,16 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     const auto& f = merged[fi];
     const int n = f.size();
     const Vector3d nn = polyNormal(f).normalized();
-    const Vector3d ax = (std::fabs(nn[0]) < 0.9 ? Vector3d(1, 0, 0) : Vector3d(0, 1, 0)).cross(nn).normalized();
+    const Vector3d ax =
+      (std::fabs(nn[0]) < 0.9 ? Vector3d(1, 0, 0) : Vector3d(0, 1, 0)).cross(nn).normalized();
     const Vector3d ay = nn.cross(ax);
     auto P2 = [&](const Vector3d& x) { return Vector2d(x.dot(ax), x.dot(ay)); };
     const Vector2d pm = P2(m), pf = P2(from);
     bool inside = false;
     for (int i = 0, j = n - 1; i < n; j = i++) {
       const Vector2d a = P2(vertices_copy[f[i]]), b = P2(vertices_copy[f[j]]);
-      if ((a.y() > pm.y()) != (b.y() > pm.y()) && pm.x() < (b.x() - a.x()) * (pm.y() - a.y()) / (b.y() - a.y()) + a.x())
+      if ((a.y() > pm.y()) != (b.y() > pm.y()) &&
+          pm.x() < (b.x() - a.x()) * (pm.y() - a.y()) / (b.y() - a.y()) + a.x())
         inside = !inside;
     }
     auto segDist = [](const Vector2d& a, const Vector2d& b, const Vector2d& x) {
@@ -395,7 +398,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     if (inside) {
       double dmin = 1e30;
       for (int i = 0; i < n; i++)
-        if (!seamEdge(i)) dmin = std::min(dmin, segDist(P2(vertices_copy[f[i]]), P2(vertices_copy[f[(i + 1) % n]]), pm));
+        if (!seamEdge(i))
+          dmin = std::min(dmin, segDist(P2(vertices_copy[f[i]]), P2(vertices_copy[f[(i + 1) % n]]), pm));
       if (dmin >= foot_margin) return false;
     }
     auto cr = [](const Vector2d& a, const Vector2d& b, const Vector2d& c) {
@@ -453,10 +457,13 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   auto startDissolving = [&]() {
     if (dissolving) return;
     for (const auto& e : edge_db)
-      if (e.second.sel == 1) frozen_sel.insert({std::min(e.first.ind1, e.first.ind2), std::max(e.first.ind1, e.first.ind2)});
+      if (e.second.sel == 1)
+        frozen_sel.insert({std::min(e.first.ind1, e.first.ind2), std::max(e.first.ind1, e.first.ind2)});
     dissolving = true;
     for (size_t i = 0; i < merged.size(); i++)  // tile normal of every edge, before polygons grow
-      for (size_t j = 0; j < merged[i].size(); j++) edgeNormal.emplace(std::make_pair(merged[i][j], merged[i][(j + 1) % merged[i].size()]), polyNormal(merged[i]));
+      for (size_t j = 0; j < merged[i].size(); j++)
+        edgeNormal.emplace(std::make_pair(merged[i][j], merged[i][(j + 1) % merged[i].size()]),
+                           polyNormal(merged[i]));
     foldsOf.assign(merged.size(), {});
     baseNormal.clear();
     for (const auto& f : merged) baseNormal.push_back(polyNormal(f));
@@ -505,7 +512,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     auto seamOk = [&](int u, const IndexedFace& f) {
       const int n = f.size();
       for (int j = 0; j < n; j++)
-        if (f[j] == u) return list_included(corner_rounds[u], f[(j + 1) % n]) && list_included(corner_rounds[u], f[(j + n - 1) % n]);
+        if (f[j] == u)
+          return list_included(corner_rounds[u], f[(j + 1) % n]) &&
+                 list_included(corner_rounds[u], f[(j + n - 1) % n]);
       return false;
     };
     for (int u : {p, q}) {
@@ -523,7 +532,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     startDissolving();
     for (int k : {fi, ni}) {
       const auto& f = merged[k];
-      for (size_t j = 0; j < f.size(); j++) edgeNormal.emplace(std::make_pair(f[j], f[(j + 1) % f.size()]), normalOfEdge(k, f[j], f[(j + 1) % f.size()]));
+      for (size_t j = 0; j < f.size(); j++)
+        edgeNormal.emplace(std::make_pair(f[j], f[(j + 1) % f.size()]),
+                           normalOfEdge(k, f[j], f[(j + 1) % f.size()]));
     }
     std::vector<Fold> folds = foldsOf[fi];
     folds.insert(folds.end(), foldsOf[ni].begin(), foldsOf[ni].end());
@@ -577,7 +588,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     // a pass-through vertex (two faces) may go as well, when splitting
     if (isSelected(x) || polinds[x].size() < (split_from >= 0 ? 2u : 3u)) return false;
     const auto& star = polinds[x];
-    const bool near_seam = split_from >= 0 && (vertices_copy[x] - vertices_copy[split_from]).norm() < 0.25 * std::fabs(r_);
+    const bool near_seam =
+      split_from >= 0 && (vertices_copy[x] - vertices_copy[split_from]).norm() < 0.25 * std::fabs(r_);
     std::map<int, int> outFace, inFace;  // neighbour w -> face holding x->w / w->x
     Vector3d navg(0, 0, 0);
     std::vector<Vector3d> nstar;
@@ -606,7 +618,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       for (size_t j = i + 1; j < nstar.size(); j++)
         if (nstar[i].dot(nstar[j]) < (near_seam ? cos_flat_near : cos_flat)) return false;
     navg.normalize();
-    if (keep_face >= 0 && !list_included(std::vector<int>(star.begin(), star.end()), keep_face)) return false;
+    if (keep_face >= 0 && !list_included(std::vector<int>(star.begin(), star.end()), keep_face))
+      return false;
 
     // boundary of the star without x, walking the faces around x
     auto chainOf = [&](int fi) {
@@ -661,7 +674,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       // diagonal would become a skewed fillet boundary)
       Vector3d ahead = vertices_copy[x] - vertices_copy[split_from];
       if (corner_rounds.size() > (size_t)split_from && corner_rounds[split_from].size() == 2) {
-        const Vector3d t = (vertices_copy[corner_rounds[split_from][1]] - vertices_copy[corner_rounds[split_from][0]]).normalized();
+        const Vector3d t =
+          (vertices_copy[corner_rounds[split_from][1]] - vertices_copy[corner_rounds[split_from][0]])
+            .normalized();
         const Vector3d perp = ahead - ahead.dot(t) * t;
         if (perp.norm() > 0.2 * ahead.norm()) ahead = perp;
       }
@@ -700,7 +715,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         // radius limit across the face keeps the fillets apart.
         std::vector<int> near, far;
         for (int c : cut)
-          ((vertices_copy[ring[c]] - vertices_copy[x]).norm() < 2 * std::fabs(r_) ? near : far).push_back(c);
+          ((vertices_copy[ring[c]] - vertices_copy[x]).norm() < 2 * std::fabs(r_) ? near : far)
+            .push_back(c);
         if (near.size() > 2 || !list_included(near, iv)) return false;
         for (int c : far) cut_far.insert(ring[c]);
         cut = near;
@@ -745,12 +761,14 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       for (const auto& p : pieces)
         if (std::find(p.begin(), p.end(), u) != p.end()) after++;
       if (!isSelected(u)) continue;
-      if (before != after && !(cut_far.count(u) && before == 2 && after == 1 && polinds[u].size() == 3)) return false;
+      if (before != after && !(cut_far.count(u) && before == 2 && after == 1 && polinds[u].size() == 3))
+        return false;
     }
 
     // pieces must be simple and keep the orientation (projected on navg);
     // holes of the kept face must not cross the new boundary
-    const Vector3d ax = (std::fabs(navg[0]) < 0.9 ? Vector3d(1, 0, 0) : Vector3d(0, 1, 0)).cross(navg).normalized();
+    const Vector3d ax =
+      (std::fabs(navg[0]) < 0.9 ? Vector3d(1, 0, 0) : Vector3d(0, 1, 0)).cross(navg).normalized();
     const Vector3d ay = navg.cross(ax);
     auto P2 = [&](int vi) { return Vector2d(vertices_copy[vi].dot(ax), vertices_copy[vi].dot(ay)); };
     auto cr = [](const Vector2d& a, const Vector2d& b, const Vector2d& c) {
@@ -798,7 +816,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     startDissolving();
     for (int fi : star) {  // the pieces are not planar: keep the tile normals of their edges
       const auto& f = merged[fi];
-      for (size_t j = 0; j < f.size(); j++) edgeNormal.emplace(std::make_pair(f[j], f[(j + 1) % f.size()]), normalOfEdge(fi, f[j], f[(j + 1) % f.size()]));
+      for (size_t j = 0; j < f.size(); j++)
+        edgeNormal.emplace(std::make_pair(f[j], f[(j + 1) % f.size()]),
+                           normalOfEdge(fi, f[j], f[(j + 1) % f.size()]));
     }
     std::vector<IndexedFace> new_merged;
     std::vector<int> new_parents;
@@ -856,7 +876,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   auto localMiter = [&](int u, int fi, int x, int y) -> Vector3d {
     const Vector3d tx = (vertices_copy[u] - vertices_copy[x]).normalized();
     const Vector3d ty = (vertices_copy[y] - vertices_copy[u]).normalized();
-    const Vector3d nF = (normalOfEdge(fi, x, u).normalized() + normalOfEdge(fi, u, y).normalized()).normalized();
+    const Vector3d nF =
+      (normalOfEdge(fi, x, u).normalized() + normalOfEdge(fi, u, y).normalized()).normalized();
     const Vector3d d = nF.cross(tx + ty).normalized();  // the face is left of the travel direction
     const double sn = 0.5 * (d.cross(tx).norm() + d.cross(ty).norm());
     return d / std::max(sn, 0.1);
@@ -937,10 +958,13 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
             new_merged.push_back(g);
           }
           for (size_t i = 0; i < merged.size(); i++)
-            if (old_to_new[i] >= 0) new_parents.push_back(faceParents[i] >= 0 ? old_to_new[faceParents[i]] : -1);
+            if (old_to_new[i] >= 0)
+              new_parents.push_back(faceParents[i] >= 0 ? old_to_new[faceParents[i]] : -1);
           bool bad_parent = false;  // a face with holes must not vanish
           for (size_t i = 0; i < merged.size(); i++)
-            if (old_to_new[i] < 0 && std::find(faceParents.begin(), faceParents.end(), (int)i) != faceParents.end()) bad_parent = true;
+            if (old_to_new[i] < 0 &&
+                std::find(faceParents.begin(), faceParents.end(), (int)i) != faceParents.end())
+              bad_parent = true;
           EdgeKey failed;
           if (bad_parent || !validateFilletEdgePairs(new_merged, failed)) continue;
           merged = std::move(new_merged);
@@ -963,7 +987,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       const auto& f0 = merged[polinds[u][0]];
       const auto& f1 = merged[polinds[u][1]];
       const int n0 = f0.size(), j0 = polposs[u][0], n1 = f1.size(), j1 = polposs[u][1];
-      if (f0[(j0 + 1) % n0] == f1[(j1 + n1 - 1) % n1] && f0[(j0 + n0 - 1) % n0] == f1[(j1 + 1) % n1]) seam_two_faces.insert(u);
+      if (f0[(j0 + 1) % n0] == f1[(j1 + n1 - 1) % n1] && f0[(j0 + n0 - 1) % n0] == f1[(j1 + 1) % n1])
+        seam_two_faces.insert(u);
     }
 
     // A seam vertex in 4 faces: the seam passes exactly through the end of a
@@ -1009,11 +1034,15 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           }
         }
         if (nsharp != 2 || best_f < 0 || best_g == best_f) continue;
-        if (faceParents[best_f] >= 0 || faceParents[best_g] >= 0 || has_child[best_f] || has_child[best_g]) continue;
+        if (faceParents[best_f] >= 0 || faceParents[best_g] >= 0 || has_child[best_f] ||
+            has_child[best_g])
+          continue;
         IndexedFace grown;
         if (!mergeAcross(merged[best_f], merged[best_g], (int)u, grown)) continue;
         for (int k : {best_f, best_g})
-          for (size_t j = 0; j < merged[k].size(); j++) edgeNormal.emplace(std::make_pair(merged[k][j], merged[k][(j + 1) % merged[k].size()]), polyNormal(merged[k]));
+          for (size_t j = 0; j < merged[k].size(); j++)
+            edgeNormal.emplace(std::make_pair(merged[k][j], merged[k][(j + 1) % merged[k].size()]),
+                               polyNormal(merged[k]));
         (void)best_w;
         std::vector<IndexedFace> new_merged;
         std::vector<int> new_parents, old_to_new(merged.size(), -1);
@@ -1023,7 +1052,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           new_merged.push_back((int)i == best_f ? grown : merged[i]);
         }
         for (size_t i = 0; i < merged.size(); i++)
-          if ((int)i != best_g) new_parents.push_back(faceParents[i] >= 0 ? old_to_new[faceParents[i]] : -1);
+          if ((int)i != best_g)
+            new_parents.push_back(faceParents[i] >= 0 ? old_to_new[faceParents[i]] : -1);
         EdgeKey failed;
         if (!validateFilletEdgePairs(new_merged, failed)) continue;
         merged = std::move(new_merged);
@@ -1055,14 +1085,18 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           // Once tiles are merged or removed, polygons are larger and not
           // planar; their averaged normals could make a plain tile edge look
           // like a feature edge. Keep the selection made before reshaping.
-          if (!frozen_sel.count({std::min(e.first.ind1, e.first.ind2), std::max(e.first.ind1, e.first.ind2)})) continue;
+          if (!frozen_sel.count(
+                {std::min(e.first.ind1, e.first.ind2), std::max(e.first.ind1, e.first.ind2)}))
+            continue;
         } else if (d >= cos_minang) {
           continue;  // dont create facets when the angle conner is too small
         }
         // A seam vertex sits in 3 faces (two on one side of the seam), or in
         // 2 if growAcross merged the faces on one side of it; then both
         // faces hold both of its seam edges and get a miter.
-        auto okCorner = [&](int u) { return polinds[u].size() == 3 || (polinds[u].size() == 2 && seam_two_faces.count(u)); };
+        auto okCorner = [&](int u) {
+          return polinds[u].size() == 3 || (polinds[u].size() == 2 && seam_two_faces.count(u));
+        };
         if (!okCorner(e.first.ind1)) continue;  // start must be 3edge corner
         if (!okCorner(e.first.ind2)) continue;  // start must be 3edge corner
 
@@ -1261,7 +1295,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
           const int outer = outerOf(fi);
           const Vector3d nb = baseNormalOf(outer).normalized();
           Vector3d m;
-          if (outer == fi && useLocalMiter(v, fi, a, b)) m = vertices_copy[v] + std::fabs(r_) * localMiter(v, fi, a, b);
+          if (outer == fi && useLocalMiter(v, fi, a, b))
+            m = vertices_copy[v] + std::fabs(r_) * localMiter(v, fi, a, b);
           else m = applyFolds(outer, vertices_copy[v], predictFoot(v, a, b, nb, std::fabs(r_)), nb);
           int ep, eq;
           if (!footOutside(outer, vertices_copy[v], m, ep, eq)) continue;
@@ -1415,9 +1450,8 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     const int na = facea.size(), nb = faceb.size();
     const Vector3d seamdir = (vertices_copy[e.first.ind2] - vertices_copy[e.first.ind1]).normalized();
     const int ends[2] = {e.first.ind1, e.first.ind2};
-    const int others[2][2] = {
-      {facea[(e.second.posa + na - 1) % na], faceb[(e.second.posb + 2) % nb]},
-      {facea[(e.second.posa + 2) % na], faceb[(e.second.posb + nb - 1) % nb]}};
+    const int others[2][2] = {{facea[(e.second.posa + na - 1) % na], faceb[(e.second.posb + 2) % nb]},
+                              {facea[(e.second.posa + 2) % na], faceb[(e.second.posb + nb - 1) % nb]}};
     for (int k = 0; k < 2; k++) {
       const int v = ends[k];
       if (corner_rounds[v].size() != 2) continue;
@@ -1432,8 +1466,9 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         // Once the surface has been reshaped, a foot must not land exactly on
         // the far vertex: the face would collapse and a merged, non-planar
         // neighbour could be tessellated across the collapsed corner.
-        const double frac = far_is_fillet ? MAX_SETBACK_FRACTION_SHARED
-                                          : (dissolving ? MAX_SETBACK_FRACTION_RESHAPED : MAX_SETBACK_FRACTION_FREE);
+        const double frac = far_is_fillet
+                              ? MAX_SETBACK_FRACTION_SHARED
+                              : (dissolving ? MAX_SETBACK_FRACTION_RESHAPED : MAX_SETBACK_FRACTION_FREE);
         const double allowed = frac * len * sn;
         if (allowed < std::fabs(r_corner[v])) r_corner[v] = std::copysign(allowed, r_);
       }
@@ -1481,13 +1516,16 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       for (int i = 0; i < n; i++) {
         const int w1 = f[i], w2 = f[(i + 1) % n];
         if (!isSelected(w1) || !isSelected(w2)) continue;
-        if (w1 == (int)v || w2 == (int)v || list_included(corner_rounds[v], w1) || list_included(corner_rounds[v], w2)) continue;
+        if (w1 == (int)v || w2 == (int)v || list_included(corner_rounds[v], w1) ||
+            list_included(corner_rounds[v], w2))
+          continue;
         // closest point of that seam edge
         const Vector3d p0 = vertices_copy[w1], e = vertices_copy[w2] - p0;
         // only the opposite side of a channel: that part of the face boundary
         // runs against v's (a zigzagging seam runs along)
         if (e.normalized().dot(tv) > -0.5) continue;
-        const double t = std::clamp((vertices_copy[v] - p0).dot(e) / std::max(e.squaredNorm(), 1e-18), 0.0, 1.0);
+        const double t =
+          std::clamp((vertices_copy[v] - p0).dot(e) / std::max(e.squaredNorm(), 1e-18), 0.0, 1.0);
         const Vector3d vec = p0 + t * e - vertices_copy[v];
         const double L = vec.norm();
         if (L < 1e-9 || vec.dot(dn) < 0.7 * L) continue;
@@ -1514,8 +1552,10 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
         const Vector3d nb = baseNormalOf(outer).normalized();
         int ep, eq;
         auto fits = [&](double radius) {
-          const Vector3d m = outer == fi && useLocalMiter(v, fi, a, b) ? Vector3d(vertices_copy[v] + radius * localMiter(v, fi, a, b))
-                                                                     : applyFolds(outer, vertices_copy[v], predictFoot(v, a, b, nb, radius), nb);
+          const Vector3d m =
+            outer == fi && useLocalMiter(v, fi, a, b)
+              ? Vector3d(vertices_copy[v] + radius * localMiter(v, fi, a, b))
+              : applyFolds(outer, vertices_copy[v], predictFoot(v, a, b, nb, radius), nb);
           return !footOutside(outer, vertices_copy[v], m, ep, eq);
         };
         const double rc = std::fabs(r_corner[v]);
@@ -1575,8 +1615,10 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
 
       // mitered sides (face holds both seam edges): their foot may have to
       // be folded over dissolved tile edges, see growAcross
-      const bool miterA1 = corner_rounds[e.first.ind1].size() == 2 && list_included(corner_rounds[e.first.ind1], indposao);
-      const bool miterB1 = corner_rounds[e.first.ind1].size() == 2 && list_included(corner_rounds[e.first.ind1], indposbo);
+      const bool miterA1 =
+        corner_rounds[e.first.ind1].size() == 2 && list_included(corner_rounds[e.first.ind1], indposao);
+      const bool miterB1 =
+        corner_rounds[e.first.ind1].size() == 2 && list_included(corner_rounds[e.first.ind1], indposbo);
       if (corner_rounds[e.first.ind1].size() == 2) {
         double a = (e_fb1.cross(e_fa1)).dot(dir);
         double b = (fan.cross(fbn)).dot(e_fa1p) * fanf * fbnf;
@@ -1623,14 +1665,18 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       const bool twoB1 = miterB1 && useLocalMiter(e.first.ind1, e.second.faceb, e.first.ind2, indposbo);
       if (twoA1) e_fa1 = localMiter(e.first.ind1, e.second.facea, indposao, e.first.ind2);
       if (twoB1) e_fb1 = localMiter(e.first.ind1, e.second.faceb, e.first.ind2, indposbo);
-      if (miterA1 && !twoA1 && fanf > 0) e_fa1 = inPlaneMiter(e.first.ind1, e.second.facea, indposao, e.first.ind2, e_fa1);
-      if (miterB1 && !twoB1 && fbnf > 0) e_fb1 = inPlaneMiter(e.first.ind1, e.second.faceb, e.first.ind2, indposbo, e_fb1);
+      if (miterA1 && !twoA1 && fanf > 0)
+        e_fa1 = inPlaneMiter(e.first.ind1, e.second.facea, indposao, e.first.ind2, e_fa1);
+      if (miterB1 && !twoB1 && fbnf > 0)
+        e_fb1 = inPlaneMiter(e.first.ind1, e.second.faceb, e.first.ind2, indposbo, e_fb1);
       e_fa1 *= r_corner[e.first.ind1];
       e_fb1 *= r_corner[e.first.ind1];
       if (dissolving) {
         const int oa = outerOf(e.second.facea), ob = outerOf(e.second.faceb);
-        if (miterA1 && !twoA1) e_fa1 = applyFolds(oa, p1, p1 + e_fa1, baseNormalOf(oa).normalized()) - p1;
-        if (miterB1 && !twoB1) e_fb1 = applyFolds(ob, p1, p1 + e_fb1, baseNormalOf(ob).normalized()) - p1;
+        if (miterA1 && !twoA1)
+          e_fa1 = applyFolds(oa, p1, p1 + e_fa1, baseNormalOf(oa).normalized()) - p1;
+        if (miterB1 && !twoB1)
+          e_fb1 = applyFolds(ob, p1, p1 + e_fb1, baseNormalOf(ob).normalized()) - p1;
       }
 
       indposao = facea[(e.second.posa + 2) % facean];
@@ -1652,8 +1698,10 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
                         fbnf;  // Face2 entfernte Rcithung
 
       //
-      const bool miterA2 = corner_rounds[e.first.ind2].size() == 2 && list_included(corner_rounds[e.first.ind2], indposao);
-      const bool miterB2 = corner_rounds[e.first.ind2].size() == 2 && list_included(corner_rounds[e.first.ind2], indposbo);
+      const bool miterA2 =
+        corner_rounds[e.first.ind2].size() == 2 && list_included(corner_rounds[e.first.ind2], indposao);
+      const bool miterB2 =
+        corner_rounds[e.first.ind2].size() == 2 && list_included(corner_rounds[e.first.ind2], indposbo);
       if (corner_rounds[e.first.ind2].size() == 2) {
         double a = (e_fb2.cross(e_fa2)).dot(dir);
         double b = (fan.cross(fbn)).dot(e_fa2p) * fanf * fbnf;
@@ -1701,14 +1749,18 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       const bool twoB2 = miterB2 && useLocalMiter(e.first.ind2, e.second.faceb, indposbo, e.first.ind1);
       if (twoA2) e_fa2 = localMiter(e.first.ind2, e.second.facea, e.first.ind1, indposao);
       if (twoB2) e_fb2 = localMiter(e.first.ind2, e.second.faceb, indposbo, e.first.ind1);
-      if (miterA2 && !twoA2 && fanf > 0) e_fa2 = inPlaneMiter(e.first.ind2, e.second.facea, e.first.ind1, indposao, e_fa2);
-      if (miterB2 && !twoB2 && fbnf > 0) e_fb2 = inPlaneMiter(e.first.ind2, e.second.faceb, indposbo, e.first.ind1, e_fb2);
+      if (miterA2 && !twoA2 && fanf > 0)
+        e_fa2 = inPlaneMiter(e.first.ind2, e.second.facea, e.first.ind1, indposao, e_fa2);
+      if (miterB2 && !twoB2 && fbnf > 0)
+        e_fb2 = inPlaneMiter(e.first.ind2, e.second.faceb, indposbo, e.first.ind1, e_fb2);
       e_fa2 *= r_corner[e.first.ind2];
       e_fb2 *= r_corner[e.first.ind2];
       if (dissolving) {
         const int oa = outerOf(e.second.facea), ob = outerOf(e.second.faceb);
-        if (miterA2 && !twoA2) e_fa2 = applyFolds(oa, p2, p2 + e_fa2, baseNormalOf(oa).normalized()) - p2;
-        if (miterB2 && !twoB2) e_fb2 = applyFolds(ob, p2, p2 + e_fb2, baseNormalOf(ob).normalized()) - p2;
+        if (miterA2 && !twoA2)
+          e_fa2 = applyFolds(oa, p2, p2 + e_fa2, baseNormalOf(oa).normalized()) - p2;
+        if (miterB2 && !twoB2)
+          e_fb2 = applyFolds(ob, p2, p2 + e_fb2, baseNormalOf(ob).normalized()) - p2;
       }
 
       // Calculate bezier patches
