@@ -63,7 +63,7 @@ static std::unique_ptr<PolySet> assemblePolySetForManifold(
     for (auto& p : ps_bottom->indices) {
       std::reverse(p.begin(), p.end());
       for (auto& i : p) {
-        i = last_ring[i];
+        i += index_offset;
       }
     }
     std::copy(ps_bottom->indices.begin(), ps_bottom->indices.end(),
@@ -123,9 +123,18 @@ static std::unique_ptr<PolySet> assemblePolySetForManifold(const Polygon2d& poly
    Input to extrude should be clean. This means non-intersecting, correct winding order
    etc., the input coming from a library like Clipper.
 
-   Vertices on the Y axis are shared by all rings, and the faces swept by edges touching the axis
-   are triangles instead of quads (or left out for edges on the axis), so that the result has no
-   zero-area triangles.
+   FIXME: We should handle some common corner cases better:
+   o 2D polygon having an edge being on the Y axis:
+    In this case, we don't need to generate geometry involving this edge as it
+    will be an internal edge.
+   o 2D polygon having a vertex touching the Y axis:
+    This is more complex as the resulting geometry will (may?) be nonmanifold.
+    In any case, the previous case is a specialization of this, so the following
+    should be handled for both cases:
+    Since the ring associated with this vertex will have a radius of zero, it will
+    collapse to one vertex. Any quad using this ring will be collapsed to a triangle.
+
+   Currently, we generate a lot of zero-area triangles
  */
 VectorOfVector2d alterprofile(VectorOfVector2d vertices, double scalex, double scaley, double origin_x,
                               double origin_y, double offset_x, double offset_y, double rot);
@@ -216,14 +225,10 @@ std::unique_ptr<PolySet> rotatePolygonSub(const RotateExtrudeNode& node, const P
     }  // outlines
   }  // fragments/rings
 
-  PolygonIndices indices;
-  indices.reserve(slice_stride * num_sections * 2);  // sides + endcaps if needed
-
-  // Calculate all indices. Each outline edge sweeps a quad per section. If one end of the edge is on
-  // the axis, the quad is a triangle; if both are, the quad has no area and is left out.
+  // Calculate all indices
   for (unsigned int slice_idx = 1; slice_idx <= num_sections; slice_idx++) {
-    const auto& prev_ring = ring_index[slice_idx - 1];
-    const auto& curr_ring = ring_index[slice_idx % num_rings];
+    const int prev_slice = (slice_idx - 1) * slice_stride;
+    const int curr_slice = slice_idx * slice_stride;
     int curr_outline = 0;
     for (const auto& outline : poly.outlines()) {
       assert(outline.vertices.size() > 2);
@@ -232,16 +237,28 @@ std::unique_ptr<PolySet> rotatePolygonSub(const RotateExtrudeNode& node, const P
       for (size_t i = 1; i <= outline.vertices.size(); ++i) {
         const int curr_idx = curr_outline + (i % outline.vertices.size());
         const int prev_idx = curr_outline + i - 1;
-        const int p_prev = prev_ring[prev_idx], p_curr = prev_ring[curr_idx];
-        const int c_prev = curr_ring[prev_idx], c_curr = curr_ring[curr_idx];
-        // The first triangle uses both copies of curr_idx, the second both copies of prev_idx.
-        if (!on_axis[curr_idx]) {
-          if (flip_faces) indices.push_back({p_prev, c_curr, p_curr});
-          else indices.push_back({p_curr, c_curr, p_prev});
-        }
-        if (!on_axis[prev_idx]) {
-          if (flip_faces) indices.push_back({c_curr, p_prev, c_prev});
-          else indices.push_back({c_prev, p_prev, c_curr});
+        if (flip_faces) {
+          indices.push_back({
+            (prev_slice + prev_idx) % num_vertices,
+            (curr_slice + curr_idx) % num_vertices,
+            (prev_slice + curr_idx) % num_vertices,
+          });
+          indices.push_back({
+            (curr_slice + curr_idx) % num_vertices,
+            (prev_slice + prev_idx) % num_vertices,
+            (curr_slice + prev_idx) % num_vertices,
+          });
+        } else {
+          indices.push_back({
+            (prev_slice + curr_idx) % num_vertices,
+            (curr_slice + curr_idx) % num_vertices,
+            (prev_slice + prev_idx) % num_vertices,
+          });
+          indices.push_back({
+            (curr_slice + prev_idx) % num_vertices,
+            (prev_slice + prev_idx) % num_vertices,
+            (curr_slice + curr_idx) % num_vertices,
+          });
         }
         color_indices.push_back(color_ind);
         color_indices.push_back(color_ind);
