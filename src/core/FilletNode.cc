@@ -574,6 +574,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     // a pass-through vertex (two faces) may go as well, when splitting
     if (isSelected(x) || polinds[x].size() < (split_from >= 0 ? 2u : 3u)) return false;
     const auto& star = polinds[x];
+    const bool near_seam = split_from >= 0 && (vertices_copy[x] - vertices_copy[split_from]).norm() < 0.25 * std::fabs(r_);
     std::map<int, int> outFace, inFace;  // neighbour w -> face holding x->w / w->x
     Vector3d navg(0, 0, 0);
     std::vector<Vector3d> nstar;
@@ -585,8 +586,17 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
       const int n = f.size(), j = polposs[x][k];
       outFace[f[(j + 1) % n]] = fi;
       inFace[f[(j + n - 1) % n]] = fi;
-      nstar.push_back(polyNormal(f).normalized());
-      navg += nstar.back();
+      // x right next to the seam vertex (a tile corner the seam just
+      // misses): its removal changes the surface only there, so judge the
+      // flatness by the tile normals at x. Otherwise by the polygons, which
+      // are what gets re-split.
+      if (near_seam) {
+        nstar.push_back(normalOfEdge(fi, x, f[(j + 1) % n]).normalized());
+        nstar.push_back(normalOfEdge(fi, f[(j + n - 1) % n], x).normalized());
+      } else {
+        nstar.push_back(polyNormal(f).normalized());
+      }
+      navg += polyNormal(f).normalized();
     }
     if (outFace.size() != star.size() || inFace.size() != star.size()) return false;
     for (size_t i = 0; i < nstar.size(); i++)
