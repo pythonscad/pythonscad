@@ -36,6 +36,31 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.3.0" date="2026-12-04">
+      <url type="details">https://github.com/pythonscad/pythonscad/releases/tag/v1.3.0</url>
+      <description>
+        <p>Features:</p>
+        <ul>
+          <li>ifrep: add MeshSdf, exact signed distance for triangle meshes</li>
+        </ul>
+        <p>Bug fixes:</p>
+        <ul>
+          <li>chore: added MeshSdf.cc to setup.py</li>
+          <li>chore: allow ascii files to contain float rounding tolerances</li>
+          <li>chore: always test with english locale</li>
+          <li>chore: compiles again</li>
+          <li>chore: excluded all regression</li>
+          <li>chore: fix pip-liense stuff</li>
+          <li>chore: fix pre commit shell reidrection</li>
+          <li>chore: fixed ctests after sync</li>
+          <li>chore: fixed pre commit errors</li>
+          <li>chore: fixed pre-commit</li>
+          <li>chore: fixed precommit</li>
+          <li>chore: fixed renderer which got corrupted during sync</li>
+          <li>and more</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2.2" date="2026-11-28">
       <url type="details">https://github.com/pythonscad/pythonscad/releases/tag/v1.2.2</url>
       <description>
