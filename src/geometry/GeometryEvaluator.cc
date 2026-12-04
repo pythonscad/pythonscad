@@ -593,8 +593,19 @@ std::vector<IndexedFace> mergeTriangles(const std::vector<IndexedFace> polygons,
 
     for (unsigned int k = 0; k < polygons_sorted[i].size(); k++) {
       IndexedFace poly = polygons_sorted[i][k];
+      const Vector4d poly_plane = calcTriangleNormal(vert, poly);
       for (unsigned int l = 0; l < polygons_sorted[i_].size(); l++) {
         IndexedFace hole = polygons_sorted[i_][l];
+        // The buckets were paired by roughly opposite normals and opposite
+        // plane offsets only. That does not make them the same plane: all
+        // planes through the origin have offset 0 (e.g. the walls of a
+        // wrap()ped letter), and the direction tolerance is loose. A face from
+        // another plane would be pulled in as a "hole" - pointInPolygon below
+        // projects onto the polygon's plane - and torn out of its own face.
+        bool coplanar = true;
+        for (int vi : hole)
+          if (fabs(poly_plane.head<3>().dot(vert[vi]) - poly_plane[3]) > 0.001) coplanar = false;
+        if (!coplanar) continue;
         //				// holes dont intersect with the polygon, so its sufficent to
         // check, if one point of the hole is inside the polygon
         if (mergeTrianglesOpposite(poly, hole)) {
@@ -699,8 +710,19 @@ std::vector<IndexedColorFace> mergeTriangles(const std::vector<IndexedColorFace>
 
     for (unsigned int k = 0; k < polygons_sorted[i].size(); k++) {
       IndexedFace poly = polygons_sorted[i][k];
+      const Vector4d poly_plane = calcTriangleNormal(vert, poly);
       for (unsigned int l = 0; l < polygons_sorted[i_].size(); l++) {
         IndexedFace hole = polygons_sorted[i_][l];
+        // The buckets were paired by roughly opposite normals and opposite
+        // plane offsets only. That does not make them the same plane: all
+        // planes through the origin have offset 0 (e.g. the walls of a
+        // wrap()ped letter), and the direction tolerance is loose. A face from
+        // another plane would be pulled in as a "hole" - pointInPolygon below
+        // projects onto the polygon's plane - and torn out of its own face.
+        bool coplanar = true;
+        for (int vi : hole)
+          if (fabs(poly_plane.head<3>().dot(vert[vi]) - poly_plane[3]) > 0.001) coplanar = false;
+        if (!coplanar) continue;
         //				// holes dont intersect with the polygon, so its sufficent to
         // check, if one point of the hole is inside the polygon
         if (mergeTrianglesOpposite(poly, hole)) {
