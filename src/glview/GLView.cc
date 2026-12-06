@@ -301,6 +301,7 @@ void GLView::paintGL()
     } else {
       this->renderer->draw(showedges, edge_shader.get());
     }
+    if (this->handle_mode) glDisable(GL_BLEND);
   }
   glColor3f(1, 0, 0);
   for (const SelectedObject& obj : this->selected_obj) {

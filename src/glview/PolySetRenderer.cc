@@ -76,14 +76,15 @@ size_t countFaceVertices(const IndexedFace& face)
   return face.size() * 3;  // triangle fan from centroid
 }
 
-// Resolves a face's effective color, falling back to default_color if uncolored.
-const Color4f& resolveFaceColor(const PolySet& ps, size_t face_idx, const Color4f& default_color)
+// Resolves a face's effective color exactly like VBOBuilder::create_surface() does
+// (PythonSCAD: partial colors and the cutout sentinel are resolved, not dropped).
+Color4f resolveFaceColor(const PolySet& ps, size_t face_idx, const Color4f& default_color,
+                         const Color4f& cutout_color)
 {
   if (face_idx < ps.color_indices.size()) {
     const int32_t color_idx = ps.color_indices[face_idx];
-    if (color_idx >= 0 && static_cast<size_t>(color_idx) < ps.colors.size() &&
-        ps.colors[color_idx].isValid()) {
-      return ps.colors[color_idx];
+    if (color_idx >= 0 && static_cast<size_t>(color_idx) < ps.colors.size()) {
+      return ps.colors[color_idx].resolved(default_color, cutout_color);
     }
   }
   return default_color;
@@ -91,11 +92,12 @@ const Color4f& resolveFaceColor(const PolySet& ps, size_t face_idx, const Color4
 
 // Counts vertices that belong in the opaque (a >= 1) vs. transparent (0 < a < 1) VBOs.
 // Fully invisible faces (a <= 0) are omitted from both.
-AlphaVertexCounts countVerticesByAlpha(const PolySet& ps, const Color4f& default_color)
+AlphaVertexCounts countVerticesByAlpha(const PolySet& ps, const Color4f& default_color,
+                                       const Color4f& cutout_color)
 {
   AlphaVertexCounts counts;
   for (size_t i = 0; i < ps.indices.size(); ++i) {
-    const float alpha = resolveFaceColor(ps, i, default_color).a();
+    const float alpha = resolveFaceColor(ps, i, default_color, cutout_color).a();
     const size_t verts = countFaceVertices(ps.indices[i]);
     if (alpha >= 1.0f) {
       counts.opaque += verts;
@@ -166,17 +168,19 @@ void PolySetRenderer::setColorScheme(const ColorScheme& cs)
 
 void PolySetRenderer::createPolySetStates(const ShaderUtils::ShaderInfo *shaderinfo)
 {
-  auto defaultColorFor = [this](const PolySet& ps) {
+  // PythonSCAD: per-face colors are resolved in create_surface(), so the default is the
+  // plain material color (upstream uses ps.colors[0], which may be a partial/cutout color here).
+  auto defaultColorFor = [this](const PolySet& /*ps*/) {
     Color4f color;
-    if (!ps.colors.empty()) color = ps.colors[0];
     getShaderColor(ColorMode::MATERIAL, color, color);
     return color;
   };
+  const Color4f cutout_color = colormap_.at(ColorMode::CUTOUT);
 
   // Pre-count opaque vs. transparent vertices so each VBO can be allocated upfront.
   AlphaVertexCounts counts;
   for (const auto& polyset : this->polysets_) {
-    const auto ps_counts = countVerticesByAlpha(*polyset, defaultColorFor(*polyset));
+    const auto ps_counts = countVerticesByAlpha(*polyset, defaultColorFor(*polyset), cutout_color);
     counts.opaque += ps_counts.opaque;
     counts.transparent += ps_counts.transparent;
   }
@@ -199,7 +203,7 @@ void PolySetRenderer::createPolySetStates(const ShaderUtils::ShaderInfo *shaderi
 
       vbo_builder.writeSurface();
       vbo_builder.create_surface(*polyset, Transform3d::Identity(), color, enable_barycentric, false,
-                                 filter);
+                                 cutout_color, filter);
     }
 
     vbo_builder.createInterleavedVBOs();

@@ -429,7 +429,7 @@ void VBOBuilder::create_triangle(const Color4f& color, const Vector3d& p0, const
 // vertex states
 void VBOBuilder::create_surface(const PolySet& ps, const Transform3d& m, const Color4f& default_color,
                                 bool enable_barycentric, bool force_default_color,
-                                AlphaFilter alpha_filter)
+                                const Color4f& cutout_color, AlphaFilter alpha_filter)
 {
   const std::shared_ptr<VertexData> vertex_data = data();
 
@@ -455,8 +455,14 @@ void VBOBuilder::create_surface(const PolySet& ps, const Transform3d& m, const C
     const auto color_index = has_colors && i < ps.color_indices.size() ? ps.color_indices[i] : -1;
     const auto color =
       !force_default_color && color_index >= 0 && static_cast<size_t>(color_index) < ps.colors.size()
-        ? ps.colors[color_index].resolved(default_color, default_color)
+        ? ps.colors[color_index].resolved(default_color, cutout_color)
         : default_color;
+    if (alpha_filter == AlphaFilter::OPAQUE_ONLY && color.a() < 1.0f) {
+      continue;
+    }
+    if (alpha_filter == AlphaFilter::TRANSPARENT_ONLY && (color.a() >= 1.0f || color.a() <= 0.0f)) {
+      continue;
+    }
     if (poly.size() == 3) {
       const Vector3d p0 = uniqueMultiply(vert_mult_map, ps.vertices[poly.at(0)], m);
       const Vector3d p1 = uniqueMultiply(vert_mult_map, ps.vertices[poly.at(1)], m);
@@ -497,6 +503,8 @@ void VBOBuilder::create_surface(const PolySet& ps, const Transform3d& m, const C
   vertex_state_container_.states().emplace_back(std::move(vertex_state));
   addAttributePointers(last_size);
 
+  // Polylines are emitted only once, not again in the transparent pass.
+  if (alpha_filter == AlphaFilter::TRANSPARENT_ONLY) return;
   Color4f color(0.0f, 0.0f, 0.0f, 0.1f);
   for (size_t i = 0, n = ps.polylines.size(); i < n; i++) {
     const auto& polyline = ps.polylines[i];
