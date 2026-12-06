@@ -2,7 +2,7 @@ name: Build Windows Native Package
 
 on:
   release:
-    types: [created]
+    types: [published]
   workflow_dispatch:
     inputs:
       upload_to_release:
@@ -143,7 +143,7 @@ jobs:
       - name: Install MSYS2 psutil and uv for IPython 9 bundle
         run: |
           pacboy -S --noconfirm --needed python-psutil:p uv:p
-          python -m pip install --quiet pip-licenses
+          python -m pip install --quiet "pip-licenses<6"
 
       - name: Bundle runtime Python deps (IPython) into build tree
         run: |
@@ -437,7 +437,7 @@ jobs:
 
       - name: Upload artifacts to release
         if: github.event_name == 'release' || github.event.inputs.upload_to_release != ''
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           files: |
             artifacts/*.zip

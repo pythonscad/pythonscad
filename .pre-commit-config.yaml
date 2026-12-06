@@ -57,7 +57,7 @@ repos:
           # broken). These are third-party build artifacts we ship verbatim.
           - id: clang-format
             args: ["--style=file"]
-            exclude: ^(wasm-test/vendor|tests/data)/
+            exclude: ^(wasm-test/vendor|tests/data|tests/regression)/
     - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
       rev: v9.27.0
       hooks:
@@ -136,7 +136,7 @@ repos:
             files: ^(CHANGELOG\.md|pythonscad\.appdata\.xml\.in)$
             pass_filenames: false
     - repo: https://github.com/zizmorcore/zizmor-pre-commit
-      rev: v1.32.0
+      rev: v1.33.1
       hooks:
           # Security audits for GitHub Actions workflows and composite
           # actions. Catches template/expression injection from

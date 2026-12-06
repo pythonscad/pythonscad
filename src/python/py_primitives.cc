@@ -35,6 +35,7 @@
 #include "pydata.h"
 #include "PolySet.h"
 #include "PolySetBuilder.h"
+#include "PolySetUtils.h"
 #include "GeometryEvaluator.h"
 #ifdef ENABLE_LIBFIVE
 #include "FrepNode.h"
@@ -859,27 +860,19 @@ PyObject *python_ifrep(PyObject *self, PyObject *args, PyObject *kwargs)
 
   child = PyOpenSCADObjectToNodeMulti(object, &dummydict);
   auto dummydict_owner = py_owned(dummydict);
-  // Two failure modes the original C-style cast quietly missed:
-  //   1) child == nullptr (PyOpenSCADObjectToNodeMulti failed,
-  //      possibly with a Python exception already set);
-  //   2) child is non-null but not actually a LeafNode -- e.g. the
-  //      caller passed a CSG operation like `union(a, b)` whose
-  //      runtime type is CsgOpNode. The C-style cast would happily
-  //      pretend the bytes are a LeafNode and the subsequent
-  //      `createGeometry()` call would walk uninitialized vtable
-  //      slots, i.e. undefined behaviour.
-  // Validate both with a dynamic_cast (AbstractNode is polymorphic
-  // via BaseVisitable) and surface a Python-visible error instead.
   if (child == nullptr) return propagate_or_typeerror("Invalid type for Object in ifrep");
-  LeafNode *node = dynamic_cast<LeafNode *>(child.get());
-  if (node == nullptr) {
-    PyErr_SetString(PyExc_TypeError,
-                    "ifrep() expects a primitive object (cube, sphere, polyhedron, ...); "
-                    "for CSG combinations use frep() with an explicit expression");
+
+  // Evaluate the whole subtree (CSG, transformations, ...), like mesh() does,
+  // so any 3D solid can be converted, not only primitives.
+  Tree tree(child, "");
+  GeometryEvaluator geomevaluator(tree);
+  std::shared_ptr<const Geometry> geom = geomevaluator.evaluateGeometry(*tree.root(), true);
+  if (PyErr_Occurred()) return nullptr;
+  std::shared_ptr<const PolySet> ps = PolySetUtils::getGeometryAsPolySet(geom);
+  if (ps == nullptr || ps->getDimension() != 3) {
+    PyErr_SetString(PyExc_TypeError, "ifrep() expects a 3D solid");
     return nullptr;
   }
-  const std::shared_ptr<const Geometry> geom = node->createGeometry();
-  const std::shared_ptr<const PolySet> ps = std::dynamic_pointer_cast<const PolySet>(geom);
 
   return ifrep(ps);
 }

@@ -22,6 +22,8 @@
 #include "geometry/Polygon2d.h"
 #include "geometry/linalg.h"
 #include "geometry/manifold/manifoldutils.h"
+#include "glview/ColorMap.h"
+#include "glview/RenderSettings.h"
 #include "utils/printutils.h"
 #ifdef ENABLE_CGAL
 #include "geometry/cgal/cgalutils.h"
@@ -142,6 +144,7 @@ std::shared_ptr<PolySet> ManifoldGeometry::toPolySet() const
   ps->colors.reserve(originalIDToColor_.size());
   ps->color_indices.reserve(ps->indices.size());
 
+  auto colorScheme = ColorMap::instance().findColorScheme(RenderSettings::inst()->colorscheme);
   int32_t faceFrontColorIndex = -1;
   int32_t faceBackColorIndex = -1;
 
@@ -175,8 +178,9 @@ std::shared_ptr<PolySet> ManifoldGeometry::toPolySet() const
     if (colorIt == originalIDToColor_.end()) {
       return getFaceFrontColorIndex();
     }
-    const auto& color = colorIt->second;
-
+    // Partially specified colors (e.g. alpha only) are kept as-is and resolved against the
+    // color scheme at display/export time (see Color4f::resolved()).
+    const Color4f& color = colorIt->second;
     auto pair = colorToIndex.insert({color, ps->colors.size()});
     if (pair.second) {
       ps->colors.push_back(color);
