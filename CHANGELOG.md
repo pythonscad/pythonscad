@@ -1,5 +1,52 @@
 # Changelog
 
+## [1.3.0](https://github.com/pythonscad/pythonscad/compare/v1.2.0...v1.3.0) (2026-12-06)
+
+
+### Features
+
+* **ifrep:** add MeshSdf, exact signed distance for triangle meshes ([99a12d4](https://github.com/pythonscad/pythonscad/commit/99a12d4a0034af79607963ba7c1a7fafe59bc697))
+
+
+### Bug Fixes
+
+* **chore:** added MeshSdf.cc to setup.py ([4f1d0a3](https://github.com/pythonscad/pythonscad/commit/4f1d0a39098a7a23a55c2cf53cd68c8ea47c45b7))
+* **chore:** allow ascii files to contain float rounding tolerances ([9d6f67d](https://github.com/pythonscad/pythonscad/commit/9d6f67da063b3c7680b58621cc9a96ab79e6fa5b))
+* **chore:** always test with english locale ([b617658](https://github.com/pythonscad/pythonscad/commit/b6176580dbe9ece91aaab4fe4a4242a894fabf9f))
+* **chore:** compiles again ([6a8a7b6](https://github.com/pythonscad/pythonscad/commit/6a8a7b6bdcd21cdc69203dd67ad779af6b4592e1))
+* **chore:** excluded all regression ([a73cc51](https://github.com/pythonscad/pythonscad/commit/a73cc51d8e22ff65424436797936328f11b86e60))
+* **chore:** fix pip-liense stuff ([c1f47cf](https://github.com/pythonscad/pythonscad/commit/c1f47cf65ef9266a0764cfc91a6a3e7676cb28e2))
+* **chore:** fix pre commit shell reidrection ([a3e0c61](https://github.com/pythonscad/pythonscad/commit/a3e0c61a89bcd6de578f3a8290b17db0098732d2))
+* **chore:** fixed ctests after sync ([49421ea](https://github.com/pythonscad/pythonscad/commit/49421eabf98ac5e30ec09a2f1d7f4b0a5ac9863c))
+* **chore:** fixed pre commit errors ([29c02af](https://github.com/pythonscad/pythonscad/commit/29c02af2494e2c5cb1d424d02253d9cdf9dc2ac4))
+* **chore:** fixed pre-commit ([5f398db](https://github.com/pythonscad/pythonscad/commit/5f398db0133a51520a5466650878606eb3232b22))
+* **chore:** fixed precommit ([73f5ae8](https://github.com/pythonscad/pythonscad/commit/73f5ae8d3c4168c5c240c7afe38084bdd279133e))
+* **chore:** fixed renderer which got corrupted during sync ([eaaec39](https://github.com/pythonscad/pythonscad/commit/eaaec397ec6e38d00c81ae5a9540fc3de163a84b))
+* **chore:** implement code review suggestions ([1a4656b](https://github.com/pythonscad/pythonscad/commit/1a4656b486cc5c9970c752fc3873e11513628e73))
+* **chore:** pre-commit ([ac07bc4](https://github.com/pythonscad/pythonscad/commit/ac07bc4be18894740c7e322adef3bf81967205a1))
+* **chore:** remove unused variable ([8d9ccb8](https://github.com/pythonscad/pythonscad/commit/8d9ccb8658cfb873d290dc8f24ff0c8ad628b65a))
+* **chore:** repair 3md output ([77165ac](https://github.com/pythonscad/pythonscad/commit/77165acea93330632530e22a6b5c2effbcfc6cb2))
+* **chore:** restore installation of openscad and pythonscad libs ([1700e7f](https://github.com/pythonscad/pythonscad/commit/1700e7f4805de20a6574a7d421f07f03912bb7e3))
+* **chore:** revert changed github workflow ([0ba5c4f](https://github.com/pythonscad/pythonscad/commit/0ba5c4f57d50ee1b98366d5cdb1068379a6f74c1))
+* **chore:** rotate extrude ([c5197d3](https://github.com/pythonscad/pythonscad/commit/c5197d395c184d9549486d85521deef82451f073))
+* **frep:** include bounding box and res in cache key ([ce0cb49](https://github.com/pythonscad/pythonscad/commit/ce0cb491d491e78f7cd0669b058aefd4e1de525b))
+* **ifrep:** include mesh hash in oracle name for frep cache key ([fea251d](https://github.com/pythonscad/pythonscad/commit/fea251d1b20120ee165b3cf407744d686ca742f0))
+* **manifold:** drop color-scheme lookup leftover from upstream merge ([397fde6](https://github.com/pythonscad/pythonscad/commit/397fde62dfe18dcea0427cf8f7d72311d444f910))
+* **packaging:** ship the sources the sdist needs on every platform ([5db97dd](https://github.com/pythonscad/pythonscad/commit/5db97dd4d6e4df9e94ede6bf62fcf61c8160042e))
+* **packaging:** ship the sources the sdist needs on every platform ([4ba0966](https://github.com/pythonscad/pythonscad/commit/4ba0966e0860039d9e8307c497bcc9f5db9199fd))
+* preserve vertex precision in OFF and WRL exports ([#7334](https://github.com/pythonscad/pythonscad/issues/7334)) ([ec3a2e3](https://github.com/pythonscad/pythonscad/commit/ec3a2e3fa2156e076d5b5787a263ea34905c48ab))
+* **python:** acquire GIL in extrude callbacks and harden twist/profile calls ([#1265](https://github.com/pythonscad/pythonscad/issues/1265)) ([f0809d8](https://github.com/pythonscad/pythonscad/commit/f0809d8e56d4458bca5936ba8e13bf97ec9a9237))
+* **python:** judge sys.modules cleanup per top-level package on re-init ([#1291](https://github.com/pythonscad/pythonscad/issues/1291)) ([02b7dd9](https://github.com/pythonscad/pythonscad/commit/02b7dd95334a4f9dad996a7d4426e559f6202f7c))
+* **rotate_extrude:** share vertices on the axis, don't create zero-area triangles ([c5cc6a8](https://github.com/pythonscad/pythonscad/commit/c5cc6a8d6d2def658d7b26732d95439555b13cb1))
+* **windows:** install mingw32-make for the PyQt6 bindings build ([2fce5e0](https://github.com/pythonscad/pythonscad/commit/2fce5e0e793c5d7cbe1b9b885e87cf1078790e9b))
+
+
+### Documentation
+
+* forward-port 1.2 maintenance changelog ([#1297](https://github.com/pythonscad/pythonscad/issues/1297)) ([0f8f8a3](https://github.com/pythonscad/pythonscad/commit/0f8f8a3a2911f6dc868185abd4e66af91bd59c6f))
+* **frep:** clarify that res is cells per unit length ([70deaab](https://github.com/pythonscad/pythonscad/commit/70deaab006156be896ca8cc499ec6408d51644b5))
+* **release:** add v1.2.2 release announcement ([#1290](https://github.com/pythonscad/pythonscad/issues/1290)) ([6bf365b](https://github.com/pythonscad/pythonscad/commit/6bf365b1ae0321c0f41c0e82fa2c03e789e3233d))
+
 ## [1.2.2](https://github.com/pythonscad/pythonscad/compare/v1.2.1...v1.2.2) (2026-11-28)
 
 
