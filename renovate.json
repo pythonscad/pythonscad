@@ -5,6 +5,9 @@
     ":semanticCommits",
     ":semanticCommitTypeAll(chore)"
   ],
+  "labels": [
+    "dependencies"
+  ],
   "git-submodules": {
     "enabled": true
   },
