@@ -678,7 +678,7 @@ int cmdline(const CommandLine& cmd)
   }
 
   // add parameter to AST
-  CommentParser::collectParameters(text.c_str(), root_file);
+  CommentParser::collectParameters(text.c_str(), root_file, '/');
   if (cmd.parameterFile.empty() != cmd.setName.empty()) {
     LOG(message_group::Warning, "Ignoring %1$s: a parameter set needs both -p <file> and -P <set name>",
         cmd.parameterFile.empty() ? "-P" : "-p");

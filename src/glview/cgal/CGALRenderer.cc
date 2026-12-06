@@ -154,8 +154,7 @@ void CGALRenderer::createPolySetStates()
     Color4f color;
     getColorSchemeColor(ColorMode::MATERIAL, color);
     vbo_builder.writeSurface();
-    vbo_builder.create_surface(*polyset, Transform3d::Identity(), color, false, false,
-                               colormap_.at(ColorMode::CUTOUT));
+    vbo_builder.create_surface(*polyset, Transform3d::Identity(), color, false);
   }
 
   vbo_builder.createInterleavedVBOs();

@@ -429,7 +429,7 @@ void VBOBuilder::create_triangle(const Color4f& color, const Vector3d& p0, const
 // vertex states
 void VBOBuilder::create_surface(const PolySet& ps, const Transform3d& m, const Color4f& default_color,
                                 bool enable_barycentric, bool force_default_color,
-                                const Color4f& cutout_color)
+                                AlphaFilter alpha_filter)
 {
   const std::shared_ptr<VertexData> vertex_data = data();
 
@@ -455,7 +455,7 @@ void VBOBuilder::create_surface(const PolySet& ps, const Transform3d& m, const C
     const auto color_index = has_colors && i < ps.color_indices.size() ? ps.color_indices[i] : -1;
     const auto color =
       !force_default_color && color_index >= 0 && static_cast<size_t>(color_index) < ps.colors.size()
-        ? ps.colors[color_index].resolved(default_color, cutout_color)
+        ? ps.colors[color_index].resolved(default_color, default_color)
         : default_color;
     if (poly.size() == 3) {
       const Vector3d p0 = uniqueMultiply(vert_mult_map, ps.vertices[poly.at(0)], m);
