@@ -268,14 +268,14 @@ wheels = [
 
 [[package]]
 name = "delvewheel"
-version = "1.13.3"
+version = "1.13.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pefile" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f4/3e/c1d1fe81edbae175a136465faf0c09e42e8fd281b02c37bf72ebf3a9674f/delvewheel-1.13.3.tar.gz", hash = "sha256:1275627b9dc1c89791323c5374edb44eb69d84253f73c0e89b8ba3a242eecb95", size = 64931, upload-time = "2026-11-24T14:56:00.238Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cc/99/9e16f6b174f38e4a15051a35182331f6672d9130997fd427736340c3fadc/delvewheel-1.13.4.tar.gz", hash = "sha256:e86970563bb34d11e705ccadc6cec9e261f29be065aebd82448e2bf87dae509d", size = 64898, upload-time = "2026-12-01T19:59:13.717Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/80/50/42ece464fdd146c91a8e5542777854bb25a125da47f851a0e1bd77002258/delvewheel-1.13.3-py3-none-any.whl", hash = "sha256:9b17288b32ee359d07388d41a3c99bc945148fbbfa1ad65e35cbfdc4083f27b6", size = 60406, upload-time = "2026-11-24T14:55:58.974Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/f7/c6ce0a2069148e573b3f93761f763489a20167a7af8bc41fb39b3158a066/delvewheel-1.13.4-py3-none-any.whl", hash = "sha256:30bf2b6397e33a2523abf0a318eeb2bfa4960d3ce543c7bf65097fa8c981010f", size = 60423, upload-time = "2026-12-01T19:59:12.262Z" },
 ]
 
 [[package]]
@@ -873,7 +873,7 @@ build = [
     { name = "build", marker = "python_full_version >= '3.11'", specifier = "==1.6.1" },
     { name = "cibuildwheel", marker = "python_full_version >= '3.11'", specifier = "==4.3.5" },
     { name = "delocate", marker = "python_full_version >= '3.11'", specifier = "==0.13.0" },
-    { name = "delvewheel", marker = "python_full_version >= '3.11'", specifier = "==1.13.3" },
+    { name = "delvewheel", marker = "python_full_version >= '3.11'", specifier = "==1.13.4" },
 ]
 bundle = [{ name = "ipython", marker = "python_full_version >= '3.11'", specifier = ">=9,<10" }]
 docs = [
