@@ -293,6 +293,13 @@ void PolySetRenderer::createPolygonEdgeStates()
 
 void PolySetRenderer::prepare(const ShaderUtils::ShaderInfo *shaderinfo)
 {
+  if (colors_dirty_) {
+    polyset_vertex_state_containers_.clear();
+    transparent_polyset_vertex_state_containers_.clear();
+    polygon_vertex_state_containers_.clear();
+    colors_dirty_ = false;
+  }
+
   if (polyset_vertex_state_containers_.empty() && transparent_polyset_vertex_state_containers_.empty() &&
       polygon_vertex_state_containers_.empty()) {
     if (!this->polysets_.empty() && !this->polygons_.empty()) {
