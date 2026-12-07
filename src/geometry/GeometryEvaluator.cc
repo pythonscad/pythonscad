@@ -70,6 +70,7 @@
 #include "geometry/cgal/cgalutils.h"
 #endif
 #ifdef ENABLE_MANIFOLD
+#include "geometry/drc_mesh.h"
 #include "geometry/manifold/manifoldutils.h"
 #endif
 #include "geometry/skin.h"
@@ -3889,6 +3890,14 @@ Response GeometryEvaluator::visit(State& state, const CheckNode& node)
         LOG(message_group::Warning, node.modinst->location(), this->tree.getDocumentPath(),
             "%1$s: %2$d part(s) do not match relation", node.toString(), res.count);
         geom = res.error_solid;
+#ifdef ENABLE_MANIFOLD
+        // like the other checks: lift the result off the part it came from
+        if (geom && grow > 0) {
+          auto mg = ManifoldUtils::createManifoldFromGeometry(geom);
+          if (mg && !mg->isEmpty())
+            geom = std::make_shared<ManifoldGeometry>(DrcMesh::growAlongNormals(mg->getManifold(), grow));
+        }
+#endif
       }
     }
   } else if (node.type == CheckNode::Type::Slope && bodies.size() == 1) {
