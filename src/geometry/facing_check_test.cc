@@ -8,6 +8,11 @@
 
 #include "geometry/PolySet.h"
 #include "geometry/linalg.h"
+#ifdef ENABLE_MANIFOLD
+#include <manifold/manifold.h>
+
+#include "geometry/manifold/ManifoldGeometry.h"
+#endif
 
 using FacingCheck::Mode;
 using FacingCheck::Options;
@@ -225,3 +230,45 @@ TEST_CASE("FacingCheck error solid grow lifts every face")
     CHECK(bg.min()[k] >= -4 * 0.05 - 1e-9);  // capped
   }
 }
+
+#ifdef ENABLE_MANIFOLD
+TEST_CASE("FacingCheck error solid covers a thin tube in one piece")
+{
+  // Wall 0.5 everywhere below the limit 0.8: the error solid is the tube.
+  auto t = std::make_shared<PolySet>(tube(5, 4.5, 10, 64));
+  const auto r = FacingCheck::check(*t, Mode::Internal, 0.8);
+  const std::vector<std::shared_ptr<const Geometry>> bodies{t};
+  const auto g = FacingCheck::errorGeometry(r, Mode::Internal, bodies);
+  REQUIRE(g);
+  const auto mg = std::dynamic_pointer_cast<const ManifoldGeometry>(g);
+  REQUIRE(mg);
+  const manifold::Manifold& m = mg->getManifold();
+  const double n = 64, area = 0.5 * n * std::sin(2 * M_PI / n) * (5 * 5 - 4.5 * 4.5);
+  CHECK(m.Volume() == Catch::Approx(area * 10).epsilon(1e-3));
+  CHECK(m.Decompose().size() == 1);
+}
+
+TEST_CASE("FacingCheck error solid of a gap between two solids")
+{
+  // Flat parallel faces only: the level set used to crash in Manifold 3.5.5
+  // when its hash table filled up before the first vertex was moved.
+  auto a = std::make_shared<PolySet>(3), b = std::make_shared<PolySet>(3);
+  box(*a, 0, 0, 0, 5, 5, 5);
+  box(*b, 5.3, 1, 1, 10.3, 6, 6);
+  const auto r = FacingCheck::checkBetween(*a, *b, 0.5);
+  REQUIRE_FALSE(r.clean());
+  const std::vector<std::shared_ptr<const Geometry>> bodies{a, b};
+  const auto g = FacingCheck::errorGeometry(r, Mode::External, bodies);
+  REQUIRE(g);
+  const BoundingBox bb = g->getBoundingBox();
+  // the gap 0.3 x 4 x 4, plus at most d around its open edges
+  CHECK(bb.min()[0] >= 5 - 0.5);
+  CHECK(bb.max()[0] <= 5.3 + 0.5);
+  for (int k = 1; k < 3; ++k) {
+    CHECK(bb.min()[k] >= 1 - 0.5);
+    CHECK(bb.max()[k] <= 5 + 0.5);
+  }
+  const double vol = std::dynamic_pointer_cast<const ManifoldGeometry>(g)->getManifold().Volume();
+  CHECK(vol >= 0.3 * 4 * 4);
+}
+#endif

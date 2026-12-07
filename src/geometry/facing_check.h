@@ -75,6 +75,7 @@ struct Result {
   std::vector<double> tri_min_distance;  // per triangle, +inf if clean
   size_t violation_count = 0;            // counted even without store_pairs
   double min_distance;                   // +inf if clean
+  double distance = 0;                   // the limit d the check ran with
 
   bool clean() const { return violation_count == 0; }
 };
@@ -86,16 +87,23 @@ Result check(const PolySet& ps, Mode mode, double distance, const Options& opt =
 // gaps inside a or inside b are ignored.
 Result checkBetween(const PolySet& a, const PolySet& b, double distance, const Options& opt = {});
 
-// Error solid: union of the violation hulls, clipped to the material
-// (Internal) or to the air (External) of 'bodies'. Each violating triangle
-// contributes the hull to its nearest partner only (all pairs between two
-// curved surfaces would overlap heavily and make the union explode). At most
-// 'max_hulls' hulls are used, the smallest distances first. With grow > 0
-// every vertex is moved outwards by about 'grow' along its vertex normal
-// (cheap, not an exact offset) so the solid does not z-fight with the part. Returns nullptr if the
-// result is clean or no error volume remains (e.g. only zero-volume edge contacts).
+// Error solid of the violating region, clipped to the material (Internal)
+// or to the air (External) of 'bodies'. For a violating pair (A, B) a point
+// x belongs to the region when the wall measured from the points of A and B
+// closest to x is thinner than d and x lies between A and B. Inside a thin
+// wall that is the whole wall; where the wall reaches the limit the border
+// runs across it, independent of the tessellation. The region is extracted
+// as a level set (marching tetrahedra, grid d / 4 or coarser for large
+// regions) per cluster of violations; the faces of the result come from the
+// clip with 'bodies' and stay exact. Every violating triangle contributes
+// its 4 partners closest to its centroid; at most 'max_pairs' pairs are
+// used, the smallest distances first. Needs only the pairs, not
+// Options::build_hulls. With grow > 0 every vertex is moved outwards by
+// about 'grow' along its vertex normal (cheap, not an exact offset) so the
+// solid does not z-fight with the part. Returns nullptr if the result is
+// clean or no error volume remains.
 std::shared_ptr<const Geometry> errorGeometry(const Result& res, Mode mode,
                                               const std::vector<std::shared_ptr<const Geometry>>& bodies,
-                                              size_t max_hulls = 20000, double grow = 0);
+                                              size_t max_pairs = 200000, double grow = 0);
 
 }  // namespace FacingCheck

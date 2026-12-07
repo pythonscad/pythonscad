@@ -3842,6 +3842,7 @@ Response GeometryEvaluator::visit(State& state, const CheckNode& node)
     opt.min_angle_deg = node.min_angle;
     opt.alpha_deg = node.alpha;
     opt.occlusion = node.occlusion;
+    opt.build_hulls = false;  // errorGeometry() works from the pairs alone
     FacingCheck::Result res;
     bool checked = false;
     if (bodies.size() == 2) {
@@ -3863,14 +3864,16 @@ Response GeometryEvaluator::visit(State& state, const CheckNode& node)
     } else if (checked) {
       LOG(message_group::Warning, node.modinst->location(), this->tree.getDocumentPath(),
           "%1$s: %2$d violations, minimum %3$g", node.toString(), res.violation_count, res.min_distance);
+      // errorGeometry() keeps up to 4 partners per violating triangle
+      constexpr size_t max_pairs = 200000;
       size_t bad_tris = 0;
       for (double t : res.tri_min_distance) bad_tris += t < node.distance;
-      if (bad_tris > max_hulls) {
+      if (4 * bad_tris > max_pairs) {
         LOG(message_group::Warning, node.modinst->location(), this->tree.getDocumentPath(),
-            "%1$s: error solid shows the %2$d most severe of %3$d violating triangles", node.name(),
-            max_hulls, bad_tris);
+            "%1$s: error solid may leave out the least severe of %2$d violating triangles", node.name(),
+            bad_tris);
       }
-      geom = FacingCheck::errorGeometry(res, node.facingMode(), bodies, max_hulls, grow);
+      geom = FacingCheck::errorGeometry(res, node.facingMode(), bodies, max_pairs, grow);
     }
   } else if (node.type == CheckNode::Type::Select && bodies.size() == 2) {
     // select: spatial relationship filtering
