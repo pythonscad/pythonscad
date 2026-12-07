@@ -294,7 +294,13 @@ void GLView::paintGL()
       glBlendFunc(GL_DST_COLOR, GL_ONE_MINUS_DST_COLOR);
     }
     this->renderer->prepare(edge_shader.get());
-    this->renderer->draw(showedges, edge_shader.get());
+    if (this->renderer->hasTransparent()) {
+      this->renderer->drawOpaque(showedges, edge_shader.get());
+      this->renderer->drawTransparent(showedges, edge_shader.get());
+      this->renderer->drawTransparentOverlay(showedges, edge_shader.get());
+    } else {
+      this->renderer->draw(showedges, edge_shader.get());
+    }
     if (this->handle_mode) glDisable(GL_BLEND);
   }
   glColor3f(1, 0, 0);

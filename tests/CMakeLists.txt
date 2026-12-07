@@ -442,6 +442,7 @@ list(APPEND ECHO_FILES ${FUNCTION_FILES} ${MISC_FILES} ${REDEFINITION_FILES}
   ${TEST_SCAD_DIR}/misc/assert-fail5-test.scad
   ${TEST_SCAD_DIR}/misc/for-c-style-infinite-loop.scad
   ${TEST_SCAD_DIR}/misc/parser-tests.scad
+  ${TEST_SCAD_DIR}/issues/issue6292.scad
   ${TEST_SCAD_DIR}/issues/issue6942.scad
   ${TEST_SCAD_DIR}/misc/builtin-tests.scad
   ${TEST_SCAD_DIR}/misc/dim-all.scad
@@ -1068,6 +1069,7 @@ list(APPEND EXPORT_POV_INVALID_COLOR_FILES ${TEST_SCAD_DIR}/pov/pov-export-inval
 list(APPEND EXPORT_PARAM_TEST_FILES
   ${TEST_SCAD_DIR}/issues/issue6597.scad
   ${TEST_SCAD_DIR}/issues/issue7013.scad
+  ${TEST_SCAD_DIR}/issues/issue7291.scad
   ${TEST_CUSTOMIZER_DIR}/crlf-line-endings.scad
   ${TEST_CUSTOMIZER_DIR}/string-maxlength.scad
 )
@@ -1166,7 +1168,12 @@ add_cmdline_test(export-param            OPENSCAD SUFFIX json FILES ${EXPORT_PAR
 add_failing_test(export-param-hardwarnings        SUFFIX json FILES ${TEST_SCAD_DIR}/issues/issue7013.scad ARGS --retval=1 --export-format param --hardwarnings)
 add_failing_test(export-paramset-hardwarnings     SUFFIX json FILES ${TEST_SCAD_DIR}/issues/issue7013.scad ARGS --retval=1 --export-format param --hardwarnings -p ${TEST_SCAD_DIR}/issues/issue7013.json -P Defaults)
 
-add_cmdline_test(echo-param    OPENSCAD SUFFIX echo FILES ${TEST_SCAD_DIR}/issues/issue7013.scad ARGS -p ${TEST_SCAD_DIR}/issues/issue7013.json EXPECTEDDIR echo)
+add_cmdline_test(echo-param-no-setname OPENSCAD SUFFIX echo FILES ${TEST_SCAD_DIR}/issues/issue7013.scad ARGS -p ${TEST_SCAD_DIR}/issues/issue7013.json)
+add_cmdline_test(echo-param-no-filename OPENSCAD SUFFIX echo FILES ${TEST_SCAD_DIR}/issues/issue7013.scad ARGS -P Defaults)
+# The warning shows the -p path as given, which is absolute here, so match it with a regex
+add_test(NAME echo-paramset-missing CONFIGURATIONS Default COMMAND ${OPENSCAD_BINPATH} ${TEST_SCAD_DIR}/issues/issue7013.scad -p ${TEST_SCAD_DIR}/issues/issue7013.json -P NoSuchSet --export-format echo -o -)
+set_tests_properties(echo-paramset-missing PROPERTIES PASS_REGULAR_EXPRESSION "WARNING: Parameter set 'NoSuchSet' not found in '[^']*issue7013\\.json', using the default values")
+add_failing_test(echo-paramset-unreadable SUFFIX echo FILES ${TEST_SCAD_DIR}/issues/issue7013.scad ARGS --retval=1 -p ${TEST_SCAD_DIR}/issues/does-not-exist.json -P Defaults)
 add_cmdline_test(echo-paramset OPENSCAD SUFFIX echo FILES ${TEST_SCAD_DIR}/issues/issue7013.scad ARGS -p ${TEST_SCAD_DIR}/issues/issue7013.json -P Defaults)
 
 # Trivial Export/Import files: Sanity-checks bidirectional file format import/export
@@ -1256,6 +1263,10 @@ add_failing_test(parsererrors          SUFFIX stl  FILES ${FAILING_FILES} ARGS -
 if(EXPERIMENTAL)
   add_failing_test(pythonscadfailedtest  SUFFIX stl FILES ${PYTHONSCAD_FAILING_FILES} ARGS --retval=1 --trust-python)
 endif()
+# Invalid option values
+add_failing_test(invalid-camera        SUFFIX echo FILES ${TEST_SCAD_DIR}/3D/features/cube-tests.scad ARGS --retval=1 --camera=0,0,0,a,b,c,10 --trust-python)
+add_failing_test(invalid-imgsize       SUFFIX echo FILES ${TEST_SCAD_DIR}/3D/features/cube-tests.scad ARGS --retval=1 --imgsize=a,b --trust-python)
+add_failing_test(invalid-flag          SUFFIX echo FILES ${TEST_SCAD_DIR}/3D/features/cube-tests.scad ARGS --retval=1 --check-parameters=maybe --trust-python)
 # Hardwarning Test
 add_failing_test(hardwarnings          SUFFIX echo FILES ${TEST_SCAD_DIR}/misc/errors-warnings.scad ARGS --retval=1 --hardwarnings --trust-python)
 add_failing_test(hardwarnings-cgal     SUFFIX stl  FILES ${TEST_SCAD_DIR}/3D/misc/minkowski-quantize-warning.scad ARGS --retval=1 --backend=cgal --hardwarnings --trust-python)
@@ -1609,6 +1620,9 @@ if (ENABLE_MANIFOLD_TESTS)
 endif()
 add_cmdline_test(dump-discretization-by-error EXPERIMENTAL OPENSCAD FILES ${EXPERIMENTAL_DISCRETIZATION_FILES} EXPECTEDDIR dump-discretization-by-error SUFFIX csg ARGS --enable=discretization-by-error)
 
+
+# --render and --preview have an optional value; they must not take the input file as it.
+add_test(NAME render-option-before-input-file CONFIGURATIONS Default COMMAND ${OPENSCAD_BINPATH} -o render-option-before-input-file.stl --render ${TEST_SCAD_DIR}/3D/features/cube-tests.scad)
 
 ##################################
 # Multiple output files per call #
@@ -2042,11 +2056,6 @@ disable_tests_safe(
   preview-manifold_issue1165
   preview-manifold_issue1215
 
-  # Manifold triangle order not stable, causes transparent
-  # objects to render differently on different machines
-  render-manifold_color-tests
-  render-manifold_hex-colors-tests
-
   # https://github.com/openscad/openscad/issues/2841
   render-manifold_issue2841b
   preview-manifold_issue2841b
@@ -2066,10 +2075,6 @@ disable_tests_safe(
   # OpenCSG z fighting
   preview-manifold_surface_image
   throwntogether-manifold_surface_image
-
-  # Manifold triangle order not stable, causes transparent
-  # objects to render differently on different machines
-  render-manifold_projection
 
   # https://github.com/openscad/openscad/issues/5218
   throwntogether-manifold_example016

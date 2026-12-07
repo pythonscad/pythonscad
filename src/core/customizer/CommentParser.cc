@@ -3,6 +3,7 @@
 #include <boost/range/adaptor/reversed.hpp>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -183,17 +184,20 @@ static std::string getDescription(const std::string& fulltext, int line, char co
 }
 
 /*
-   Create groups by parsing the multi line comment provided
+   Create groups by parsing the multi line comment provided.
+   Returns nullopt if the comment has no [Name], so it is not a group header.
  */
-static GroupInfo createGroup(std::string comment, int lineNo)
+static std::optional<GroupInfo> createGroup(std::string comment, int lineNo)
 {
   // store info related to group
   GroupInfo groupInfo;
   std::string finalGroupName;
+  bool found = false;
 
   boost::regex regex("\\[(.*?)\\]");
   boost::match_results<std::string::const_iterator> match;
   while (boost::regex_search(comment, match, regex)) {
+    found = true;
     std::string groupName = match[1].str();
     if (finalGroupName.empty()) {
       finalGroupName = groupName;
@@ -204,6 +208,7 @@ static GroupInfo createGroup(std::string comment, int lineNo)
     groupName.clear();
     comment = match.suffix();
   }
+  if (!found) return std::nullopt;
 
   groupInfo.commentString = finalGroupName;
   groupInfo.lineNo = lineNo;
@@ -271,7 +276,11 @@ static GroupList collectGroups(const std::string& fulltext, char comment_char)
         i++;
       }
 
-      if (isGroup) groupList.push_back(createGroup(comment, lineNo));
+      // Only a single-line comment containing [Name] starts a group. Other
+      // comments like /* note */ must not end the current group.
+      if (isGroup) {
+        if (auto group = createGroup(comment, lineNo)) groupList.push_back(*group);
+      }
     }
   }
   return groupList;
