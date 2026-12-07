@@ -1,4 +1,4 @@
-from openscad import *
+from pythonscad import *
 
 # Width / spacing checks between facing surfaces: internal() / external()
 
