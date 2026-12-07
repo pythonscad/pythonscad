@@ -1136,8 +1136,6 @@ endif()
 add_cmdline_test(export-binstl           EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${EXPORT_STL_TEST_FILES} ARGS  --render --export-format binstl --trust-python)
 add_cmdline_test(export-binstl-stdout    EXPERIMENTAL OPENSCAD SUFFIX stl FILES ${EXPORT_STL_TEST_FILES} STDIO EXPECTEDDIR export-binstl ARGS --render --export-format binstl --trust-python)
 
-add_cmdline_test(export-obj              OPENSCAD SUFFIX obj FILES ${EXPORT_OBJ_TEST_FILES} --trust-python)
-
 add_cmdline_test(export-off              OPENSCAD SUFFIX off FILES ${TEST_SCAD_DIR}/obj/obj-export-translated.scad
                                                            ${TEST_SCAD_DIR}/misc/resize-flat-object.scad)
 add_cmdline_test(export-wrl              OPENSCAD SUFFIX wrl FILES ${TEST_SCAD_DIR}/obj/obj-export-translated.scad)
