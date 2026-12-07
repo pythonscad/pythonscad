@@ -70,8 +70,8 @@ PyObject *python_check(PyObject *obj, const char *type_str, PyObject *other, dou
   // Facing checks report
   if (is_facing && report) {
     FacingCheck::Options opt;
-    opt.min_angle_deg = alpha;
-    opt.alpha_deg = angle_param;
+    opt.min_angle_deg = angle_param;
+    opt.alpha_deg = alpha;
     opt.occlusion = occlusion != 0;
     opt.store_pairs = false;  // summary only, O(N) memory
     const auto ps = evaluateToPolySet(child);
