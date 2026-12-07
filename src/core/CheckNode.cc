@@ -50,6 +50,7 @@ std::string CheckNode::toString() const
     case SelectCheck::Relation::NotStraddle: stream << "not_straddle"; break;
     }
   }
-  stream << ", grow = " << grow << ")";
+  if (type != Type::Select) stream << ", grow = " << grow;  // the selection is not grown
+  stream << ")";
   return stream.str();
 }

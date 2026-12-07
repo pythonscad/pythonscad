@@ -1,9 +1,9 @@
 from pythonscad import *
 
 # select(): keep-out zone around a mounting hole of a PCB.
-# select() returns the parts that satisfy the relation; with
-# "not_outside" these are the components reaching into the zone
-# (red). The zone is drawn as a green disk on the board.
+# select() returns the parts that match the relation: "outside" keeps
+# the components clear of the zone (blue), "not_outside" the ones
+# reaching into it (red). The zone is drawn as a green disk.
 
 fn = 32
 board = cube([40, 30, 1.6]) - cylinder(r=1.6, h=4).translate([6, 6, -1])
@@ -15,6 +15,6 @@ parts |= cube([8, 6, 2]).translate([20, 4, 1.6])      # clear
 parts |= cylinder(r=3, h=5).translate([30, 20, 1.6])  # clear
 parts |= cube([10, 3, 1]).translate([14, 22, 1.6])    # clear
 
-intruders = select(parts, zone, "not_outside")
-show([board, parts.color("lightblue"), intruders.color("red"),
+show([board, select(parts, zone, "outside").color("lightblue"),
+      select(parts, zone, "not_outside").color("red"),
       (zone - board).intersection(cube([50, 50, 0.05]).up(1.6)).color("green")])

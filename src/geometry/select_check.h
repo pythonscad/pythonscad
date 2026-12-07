@@ -8,14 +8,16 @@
 #include "geometry/PolySet.h"
 #include "geometry/linalg.h"
 
-// Select check: spatial relationship filtering between two solid sets.
-// A (the parts to filter) is separated into individual pieces.
-// Each piece is tested against B (the reference solid) for spatial relations:
+// Select: filter the parts of a solid by their position relative to another.
+// A (the parts to filter) is separated into its connected pieces.
+// Each piece is tested against B (the reference solid):
 //   - inside: piece is completely inside B
 //   - outside: piece is completely outside B
 //   - straddle: piece crosses B's boundary (neither completely inside nor outside)
 //
-// The result is a union of parts that match (or don't match) the specified relation.
+// The result is the union of the pieces that match the relation. The number
+// of pieces that do not match is counted as well, for the warning and for
+// report=True.
 namespace SelectCheck {
 
 enum class Relation {
@@ -39,13 +41,13 @@ struct PartInfo {
 
 struct Result {
   std::vector<PartInfo> parts;                  // individual part results
-  std::shared_ptr<const Geometry> error_solid;  // union of parts that don't match
-  size_t count = 0;                             // number of parts that don't match the relation
+  std::shared_ptr<const Geometry> selected;  // union of the parts that match, nullptr if none
+  size_t count = 0;                          // number of parts that don't match the relation
   bool clean() const { return count == 0; }
 };
 
-// Perform select check: separate A into parts, test each against B for the relation
-// Returns Result with error_solid containing parts that violate the relation
+// Separate A into parts and test each against B for the relation.
+// Result::selected holds the parts that match.
 Result check(const PolySet& A, const PolySet& B, const Options& opt);
 
 }  // namespace SelectCheck

@@ -1045,21 +1045,26 @@ def draft(obj: PyOpenSCAD, angle: float = 2,
 
 def select(obj: PyOpenSCAD, other: PyOpenSCAD, relation: str = "inside",
            report: bool = False) -> _typing.Union[PyOpenSCAD, dict]:
-    """Filter parts based on spatial relationship to another solid.
+    """Select the parts of obj by their position relative to other.
+
+    obj is separated into its connected parts; each part is tested
+    against other and kept if it matches the relation.
 
     Args:
-        obj: Solid to filter (will be separated into individual parts)
-        other: Reference solid to test against
-        relation: Spatial relation to test. One of:
+        obj: Solid whose parts are selected
+        other: Reference solid
+        relation: One of:
             "inside" - parts completely inside other
-            "not_inside" - parts NOT completely inside other
+            "not_inside" - parts not completely inside other
             "outside" - parts completely outside other
-            "not_outside" - parts NOT completely outside other
-            "straddle" - parts crossing other's boundary
-            "not_straddle" - parts NOT crossing other's boundary
-        report: If True, return {"count": n} instead of error solid
+            "not_outside" - parts touching or reaching into other
+            "straddle" - parts crossing the boundary of other
+            "not_straddle" - parts completely inside or completely outside
+        report: If True, return {"count": n} instead of the selection,
+            n being the number of parts that do NOT match
 
     Returns:
-        Error solid showing parts that violate the relation, or report dict if report=True
+        The selected parts as one object (empty if none matches), or the
+        report dict if report=True
     """
     return obj.select(other, relation=relation, report=int(report))

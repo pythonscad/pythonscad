@@ -10,11 +10,13 @@ They are the 3D counterpart of the rules known from chip layout DRC:
 | `slope()` | face angle against a direction | `ANGLE` |
 | `overhang()` | overhangs for 3D printing | |
 | `draft()` | draft angle and undercuts for molding and casting | |
+| `select()` | parts inside, outside or across another solid | `INSIDE`, `OUTSIDE`, `INTERACT` |
 
-All of them return an **error solid**: the region that violates the rule,
+The checks return an **error solid**: the region that violates the rule,
 empty when the design is clean. It can be colored and shown on top of the
 part, subtracted, measured or exported like any other object. A summary is
-written to the console.
+written to the console. `select()` is different: it returns the selected
+parts themselves, unchanged, to be used in the design.
 
 **How internal and external measure:** two faces "face" each other when their normals are at
 least `angle` degrees apart and each lies behind the other one. Both faces
@@ -213,6 +215,57 @@ remains.
 
 ---
 
+## select
+
+Selects the parts of a solid by their position relative to another solid,
+like the layer selection operations of chip layout DRC. `obj` is separated
+into its connected parts; every part is tested against `other` and kept if
+it matches the relation. The result is the union of the kept parts, the
+parts themselves without any offset, so it can be used further in the
+design: subtracted, colored, exported. If no part matches, the result is
+empty.
+
+=== "Python"
+
+    ```python
+    select(obj, other, relation="inside", report=False)
+    obj.select(other, relation="inside", report=False)
+    ```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `other` | object | | Reference solid |
+| `relation` | string | `"inside"` | Which parts to keep, see below |
+| `report` | bool | `False` | Return `{"count": n}` instead of the selection |
+
+| Relation | Keeps the parts that are |
+|----------|--------------------------|
+| `"inside"` | completely inside `other` |
+| `"not_inside"` | not completely inside `other` |
+| `"outside"` | completely outside `other` |
+| `"not_outside"` | touching or reaching into `other` |
+| `"straddle"` | crossing the boundary of `other` |
+| `"not_straddle"` | completely inside or completely outside `other` |
+
+Parts that do not match are counted: the console shows a warning with their
+number, and `report=True` returns it as `count`. So `count == 0` means
+every part matches, which makes `select()` usable as a check too.
+
+=== "Python"
+
+    ```python
+    from pythonscad import *
+
+    # components reaching into the keep-out zone of a mounting hole
+    zone = cylinder(r=6, h=6).translate([6, 6, 0])
+    parts = cube([6, 4, 2]).translate([10, 3, 0]) | cube([8, 6, 2]).translate([20, 4, 0])
+    show([select(parts, zone, "outside").color("lightblue"),
+          select(parts, zone, "not_outside").color("red")])
+    print(select(parts, zone, "outside", report=True))   # {'count': 1}
+    ```
+
+---
+
 ## Choosing angle and alpha
 
 Allowing oblique measurement is stricter than measuring perpendicular only:
@@ -230,8 +283,9 @@ oblique chords between faces 120° apart are only about 7.8 long.
 The check uses a bounding volume hierarchy and only looks at face pairs
 closer than `d`, so clean designs are fast (about 2 s for 500k triangles).
 Large, finely meshed areas that violate the rule produce many face pairs.
-The error solid uses one hull per violating triangle (to its nearest
-partner); a fully too thin hollow sphere with 29k triangles takes about 15 s.
-Above 20000 violating triangles only the most severe ones are shown and a
-warning is printed. `report=True` never builds the error solid and needs
-little memory.
+The error solid of `internal()` and `external()` is a level set of the
+violating region on a grid of `d`/4, coarser for large regions, clipped
+with the part so its faces stay exact; a fully too thin hollow sphere with
+10k triangles takes about 1 s. Above 200000 face pairs only the most severe
+ones are used and a warning is printed. `report=True` never builds the
+error solid and needs little memory.

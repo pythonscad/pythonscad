@@ -290,11 +290,8 @@ Result check(const PolySet& A, const PolySet& B, const Options& opt)
     }
   }
 
-  // Set result geometry: matched parts (not violations)
-  if (matched_count > 0) {
-    result.error_solid = matched_polysets;  // Named 'error_solid' for DRC compatibility,
-                                            // but contains matched parts for normal use
-  }
+  // the selection: the parts that match
+  if (matched_count > 0) result.selected = matched_polysets;
 
   return result;
 }

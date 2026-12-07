@@ -591,6 +591,14 @@ class PyOpenSCAD:
         """Draft angle and undercut check, see :func:`draft`."""
         ...
 
+    @overload
+    def select(self, other: "PyOpenSCAD", relation: str = "inside", report: Literal[False] = False) -> Self: ...
+    @overload
+    def select(self, other: "PyOpenSCAD", relation: str = "inside", *, report: Literal[True]) -> dict[str, Any]: ...
+    def select(self, other: "PyOpenSCAD", relation: str = "inside", report: bool = False) -> Union[Self, dict[str, Any]]:
+        """Select the parts of this object by their position relative to ``other``, see :func:`select`."""
+        ...
+
     def wrap(
         self,
         target: Optional[PyOpenSCAD] = None,
