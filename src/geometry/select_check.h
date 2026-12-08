@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <cstddef>
@@ -40,7 +41,7 @@ struct PartInfo {
 };
 
 struct Result {
-  std::vector<PartInfo> parts;                  // individual part results
+  std::vector<PartInfo> parts;               // individual part results
   std::shared_ptr<const Geometry> selected;  // union of the parts that match, nullptr if none
   size_t count = 0;                          // number of parts that don't match the relation
   bool clean() const { return count == 0; }
