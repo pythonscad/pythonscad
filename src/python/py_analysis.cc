@@ -719,7 +719,9 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
         PyList_SetItem(pyth_faces, resultiter++, pyth_face);
       }
     }
-    return pyth_faces;
+    // drop slots of skipped degenerate faces, they must not stay NULL
+    if (resultiter < resultlen) PyList_SetSlice(pyth_faces, resultiter, resultlen, nullptr);
+    return python_wrap_list_as(pyth_faces, "FaceList");
   }
   Py_RETURN_NONE;
 }
