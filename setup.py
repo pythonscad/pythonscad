@@ -720,6 +720,7 @@ def main():
               "src/python/py_transform.cc",
               "src/python/py_extrude.cc",
               "src/python/py_csg.cc",
+              "src/python/py_drc.cc",
               "src/python/py_analysis.cc",
               "src/python/py_ops.cc",
               "src/python/py_io.cc",
