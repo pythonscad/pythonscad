@@ -802,6 +802,7 @@ def main():
               "src/core/OversampleNode.cc",
               "src/core/WrapNode.cc",
               "src/core/DebugNode.cc",
+              "src/core/CheckNode.cc",
               "src/core/PathExtrudeNode.cc",
               "src/core/GroupModule.cc",
               "src/core/SkinNode.cc",
