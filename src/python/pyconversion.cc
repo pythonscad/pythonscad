@@ -220,6 +220,34 @@ int python_vectorval(PyObject *vec, int minval, int maxval, double *x, double *y
   return 1;
 }
 
+// Wrap a plain list into a list subclass from the pure-Python module
+// pythonscad._frame (e.g. "Frame" or "FaceList"). Steals the reference to
+// `list`. Falls back to returning the plain list if the module or class is
+// not available, so callers always get at least a list.
+PyObject *python_wrap_list_as(PyObject *list, const char *classname)
+{
+  if (list == nullptr) return nullptr;
+  PyObject *mod = PyImport_ImportModule("pythonscad._frame");
+  if (mod == nullptr) {
+    PyErr_Clear();
+    return list;
+  }
+  PyObject *cls = PyObject_GetAttrString(mod, classname);
+  Py_DECREF(mod);
+  if (cls == nullptr) {
+    PyErr_Clear();
+    return list;
+  }
+  PyObject *wrapped = PyObject_CallFunctionObjArgs(cls, list, NULL);
+  Py_DECREF(cls);
+  if (wrapped == nullptr) {
+    PyErr_Clear();
+    return list;
+  }
+  Py_DECREF(list);
+  return wrapped;
+}
+
 PyObject *python_frommatrix(const Matrix4d& mat)
 {
   PyObject *pyo = PyList_New(4);
@@ -228,7 +256,7 @@ PyObject *python_frommatrix(const Matrix4d& mat)
     for (int j = 0; j < 4; j++) PyList_SetItem(row, j, PyFloat_FromDouble(mat(i, j)));
     PyList_SetItem(pyo, i, row);
   }
-  return pyo;
+  return python_wrap_list_as(pyo, "Frame");
 }
 
 int python_tomatrix(PyObject *pyt, Matrix4d& mat)

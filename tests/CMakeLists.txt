@@ -1775,6 +1775,14 @@ if(ENABLE_PYTHON)
   )
   set_property(TEST python-vectors PROPERTY ENVIRONMENT ${CTEST_ENVIRONMENT})
 
+  # Unit tests for the pure-Python Frame/FaceList helpers
+  # (libraries/python/pythonscad/_frame.py).
+  add_test(NAME python-frame CONFIGURATIONS Default
+    COMMAND ${Python3_EXECUTABLE} -Xutf8=1
+      ${CMAKE_CURRENT_SOURCE_DIR}/test_python_frame.py
+  )
+  set_property(TEST python-frame PROPERTY ENVIRONMENT ${CTEST_ENVIRONMENT})
+
   add_test(NAME python-sibling-import-cli CONFIGURATIONS Default
     COMMAND ${Python3_EXECUTABLE} -Xutf8=1
       ${CMAKE_CURRENT_SOURCE_DIR}/test_python_sibling_import_cli.py

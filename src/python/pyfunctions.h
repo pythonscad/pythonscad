@@ -296,6 +296,7 @@ PyObject *python_debug_modifier(PyObject *arg, int mode);
 int python_tomatrix(PyObject *pyt, Matrix4d& mat);
 int python_tovector(PyObject *pyt, Vector3d& vec);
 PyObject *python_frommatrix(const Matrix4d& mat);
+PyObject *python_wrap_list_as(PyObject *list, const char *classname);
 PyObject *python_fromvector(const Vector3d vec, int dim = 3);
 
 // Transform helper functions
