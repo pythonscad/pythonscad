@@ -740,6 +740,8 @@ def main():
               "src/geometry/roof_vd.cc",
               "src/geometry/skin.cc",
               "src/geometry/patch.cc",
+              "src/geometry/facing_check.cc",
+              "src/geometry/facing_check_test.cc",
               "src/geometry/linear_extrude.cc",
               "src/geometry/organic_resample.cc",
               "src/geometry/cgal/CGALCache.cc",
