@@ -1775,7 +1775,7 @@ if(ENABLE_PYTHON)
   )
   set_property(TEST python-vectors PROPERTY ENVIRONMENT ${CTEST_ENVIRONMENT})
 
-  # Unit tests for the pure-Python Frame/FaceList helpers
+  # Unit tests for the pure-Python Frame/FrameList helpers
   # (libraries/python/pythonscad/_frame.py).
   add_test(NAME python-frame CONFIGURATIONS Default
     COMMAND ${Python3_EXECUTABLE} -Xutf8=1

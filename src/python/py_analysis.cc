@@ -566,7 +566,7 @@ PyObject *python_edges_core(PyObject *obj)
       }
     }
   }
-  return pyth_edges;
+  return python_wrap_list_as(pyth_edges, "FrameList");
 }
 
 PyObject *python_edges(PyObject *self, PyObject *args, PyObject *kwargs)
@@ -721,7 +721,7 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
     }
     // drop slots of skipped degenerate faces, they must not stay NULL
     if (resultiter < resultlen) PyList_SetSlice(pyth_faces, resultiter, resultlen, nullptr);
-    return python_wrap_list_as(pyth_faces, "FaceList");
+    return python_wrap_list_as(pyth_faces, "FrameList");
   }
   Py_RETURN_NONE;
 }
