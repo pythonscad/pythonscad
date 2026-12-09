@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for ``pythonscad._frame`` (Frame and FaceList).
+"""Unit tests for ``pythonscad._frame`` (Frame and FrameList).
 
 The module is loaded by file path (not via ``import pythonscad._frame``) so
 that the package ``__init__`` and the compiled ``_openscad`` extension are
@@ -23,7 +23,7 @@ def _load_frame():
 
 fm = _load_frame()
 
-Z = [0, 0, 1]
+X, Y, Z = [1, 0, 0], [0, 1, 0], [0, 0, 1]
 
 
 def frame(x, y, z, o):
@@ -38,8 +38,12 @@ def frame(x, y, z, o):
     )
 
 
-class FakeFace:
-    """Stand-in for a faces() element: only supports face["matrix"]."""
+def point(o):
+    return frame(X, Y, Z, o)
+
+
+class FakeObj:
+    """Stand-in for a faces()/edges() element: only supports obj["matrix"]."""
 
     def __init__(self, name, mat):
         self.name = name
@@ -51,19 +55,26 @@ class FakeFace:
 
 def step_faces():
     # big block 0..10 high, small block on top up to 15, a roof slope at 20
-    return fm.FaceList(
+    return fm.FrameList(
         [
-            FakeFace("top_small", frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 15])),
-            FakeFace("top_big", frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 10])),
-            FakeFace("bottom", frame([1, 0, 0], [0, -1, 0], [0, 0, -1], [0, 0, 0])),
-            FakeFace("side", frame([0, 1, 0], [0, 0, 1], [1, 0, 0], [5, 0, 5])),
+            FakeObj("top_small", frame(X, Y, Z, [0, 0, 15])),
+            FakeObj("top_big", frame(X, Y, Z, [0, 0, 10])),
+            FakeObj("bottom", frame(X, [0, -1, 0], [0, 0, -1], [0, 0, 0])),
+            FakeObj("side", frame(Y, Z, X, [5, 0, 5])),
             # plain list matrix, as returned without the C wrapper
-            FakeFace("slope", [[1, 0, 0, 0], [0, 0.6, -0.8, 0], [0, 0.8, 0.6, 20], [0, 0, 0, 1]]),
+            FakeObj("slope", [[1, 0, 0, 0], [0, 0.6, -0.8, 0], [0, 0.8, 0.6, 20], [0, 0, 0, 1]]),
         ]
     )
 
 
-class FrameTests(unittest.TestCase):
+class VecAssert(unittest.TestCase):
+    def assertVec(self, a, b, places=9):
+        self.assertEqual(len(a), len(b))
+        for u, v in zip(a, b):
+            self.assertAlmostEqual(u, v, places=places)
+
+
+class FrameReadingTests(VecAssert):
     def test_is_list(self):
         f = fm.Frame()
         self.assertIsInstance(f, list)
@@ -74,7 +85,7 @@ class FrameTests(unittest.TestCase):
             fm.Frame([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
 
     def test_properties(self):
-        f = frame([2, 0, 0], [0, 1, 0], [0, 0, 3], [1, 2, 3])
+        f = frame([2, 0, 0], Y, [0, 0, 3], [1, 2, 3])
         self.assertEqual(f.origin, [1, 2, 3])
         self.assertEqual(f.x, [1, 0, 0])
         self.assertEqual(f.normal, [0, 0, 1])
@@ -82,36 +93,134 @@ class FrameTests(unittest.TestCase):
     def test_is_facing(self):
         f = fm.Frame()
         self.assertTrue(f.is_facing([0, 0, 5]))
-        self.assertFalse(f.is_facing([0, 1, 0]))
+        self.assertFalse(f.is_facing(Y))
         self.assertFalse(f.is_facing([0, 0, -1]))
 
+    def test_is_parallel_both_directions(self):
+        f = fm.Frame()
+        self.assertTrue(f.is_parallel(X))
+        self.assertTrue(f.is_parallel([-3, 0, 0]))
+        self.assertFalse(f.is_parallel(Z))
+
     def test_height(self):
-        self.assertAlmostEqual(frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 7]).height([0, 0, 2]), 7)
-
-    def test_intersect(self):
-        top = frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 10])
-        side = frame([0, 1, 0], [0, 0, 1], [1, 0, 0], [5, 0, 0])
-        line = top.intersect(side)
-        self.assertIsInstance(line, fm.Frame)
-        for a, b in zip(line.origin, [5, 0, 10]):
-            self.assertAlmostEqual(a, b)
-        self.assertEqual([abs(c) for c in line.x], [0, 1, 0])
-        self.assertEqual(line.normal, [0, 0, 1])
-
-    def test_intersect_parallel(self):
-        a = fm.Frame()
-        b = frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 5])
-        self.assertIsNone(a.intersect(b))
+        self.assertAlmostEqual(point([0, 0, 7]).height([0, 0, 2]), 7)
 
     def test_zero_direction(self):
         with self.assertRaises(ValueError):
             fm.Frame().is_facing([0, 0, 0])
 
+    def test_z_along_x(self):
+        f = frame(Y, [-1, 0, 0], Z, [1, 2, 3]).z_along_x()
+        self.assertVec(f.z, Y)
+        self.assertVec(f.y, [-1, 0, 0])
+        self.assertVec(f.x, [0, 0, -1])
+        self.assertVec(f.origin, [1, 2, 3])
+        self.assertVec(fm._cross(f.x, f.y), f.z)  # right-handed
 
-class FaceListTests(unittest.TestCase):
+
+class IntersectTests(VecAssert):
+    top = frame(X, Y, Z, [0, 0, 10])
+    side = frame(Y, Z, X, [5, 0, 0])
+    front = frame(Z, X, Y, [0, 3, 0])
+
+    def test_plane_plane_line(self):
+        line = self.top.intersect(self.side)
+        self.assertIsInstance(line, fm.Frame)
+        self.assertVec(line.origin, [5, 0, 10])
+        self.assertVec([abs(c) for c in line.x], Y)
+        self.assertVec(line.normal, Z)
+
+    def test_plane_plane_parallel(self):
+        with self.assertRaises(ValueError):
+            fm.Frame().intersect(point([0, 0, 5]))
+
+    def test_plane_line_point(self):
+        line = frame(Z, X, Y, [2, 3, -4])  # vertical line through (2,3)
+        p = self.top.intersect(line=line)
+        self.assertVec(p.origin, [2, 3, 10])
+        self.assertVec(p.normal, Z)  # axes taken from the plane
+        self.assertVec(p.x, X)
+
+    def test_plane_line_parallel(self):
+        with self.assertRaises(ValueError):
+            self.top.intersect(line=fm.Frame())  # X axis lies in a parallel plane
+
+    def test_three_planes_point(self):
+        p = self.top.intersect(self.side, plane2=self.front)
+        self.assertVec(p.origin, [5, 3, 10])
+        self.assertVec(p.normal, Z)
+
+    def test_three_planes_degenerate(self):
+        with self.assertRaises(ValueError):
+            self.top.intersect(self.side, plane2=frame(Y, Z, X, [7, 0, 0]))
+
+    def test_accepts_objects_and_lists(self):
+        line = self.top.intersect(FakeObj("side", [list(r) for r in self.side]))
+        self.assertVec(line.origin, [5, 0, 10])
+
+    def test_bad_arguments(self):
+        with self.assertRaises(TypeError):
+            self.top.intersect()
+        with self.assertRaises(TypeError):
+            self.top.intersect(self.side, line=fm.Frame())
+
+
+class CombineTests(VecAssert):
+    def test_point_point_line(self):
+        line = point([1, 1, 1]).combine(point=point([4, 5, 1]))
+        self.assertVec(line.origin, [1, 1, 1])
+        self.assertVec(line.x, [0.6, 0.8, 0])
+        self.assertVec(line.normal, Z)  # deterministic: world Z when possible
+        self.assertVec(fm._cross(line.x, line.y), line.z)
+
+    def test_point_point_vertical_line(self):
+        line = point([0, 0, 0]).combine(point=point([0, 0, 2]))
+        self.assertVec(line.x, Z)
+        self.assertVec(line.normal, Y)  # falls back to world Y
+
+    def test_point_point_coincide(self):
+        with self.assertRaises(ValueError):
+            point([1, 2, 3]).combine(point=point([1, 2, 3]))
+
+    def test_point_line_plane(self):
+        line = frame(X, Y, Z, [0, 0, 0])  # the world X axis
+        pl = point([3, 0, 4]).combine(line=line)
+        self.assertVec(pl.origin, [3, 0, 0])  # foot of perpendicular
+        self.assertVec(pl.x, X)
+        self.assertVec(pl.y, Z)  # towards the point
+        self.assertVec(pl.normal, [0, -1, 0])
+
+    def test_point_on_line(self):
+        with self.assertRaises(ValueError):
+            point([5, 0, 0]).combine(line=fm.Frame())
+
+    def test_three_points_plane(self):
+        pl = point([0, 0, 2]).combine(point=point([1, 0, 2]), point2=point([0, 1, 2]))
+        self.assertVec(pl.origin, [0, 0, 2])
+        self.assertVec(pl.x, X)
+        self.assertVec(pl.normal, Z)
+
+    def test_three_points_collinear(self):
+        with self.assertRaises(ValueError):
+            point([0, 0, 0]).combine(point=point([1, 0, 0]), point2=point([2, 0, 0]))
+
+    def test_roundtrip(self):
+        # plane from three points, cut with a line through two points
+        pl = point([0, 0, 5]).combine(point=point([1, 0, 5]), point2=point([0, 1, 5]))
+        ln = point([2, 3, 0]).combine(point=point([2, 3, 1]))
+        self.assertVec(pl.intersect(line=ln).origin, [2, 3, 5])
+
+    def test_bad_arguments(self):
+        with self.assertRaises(TypeError):
+            point([0, 0, 0]).combine()
+        with self.assertRaises(TypeError):
+            point([0, 0, 0]).combine(point=fm.Frame(), line=fm.Frame())
+
+
+class FrameListTests(unittest.TestCase):
     def test_facing(self):
         up = step_faces().facing(Z)
-        self.assertIsInstance(up, fm.FaceList)
+        self.assertIsInstance(up, fm.FrameList)
         self.assertEqual([f.name for f in up], ["top_small", "top_big"])
 
     def test_facing_tolerance(self):
@@ -127,12 +236,31 @@ class FaceListTests(unittest.TestCase):
     def test_sort_along_and_slice(self):
         s = step_faces().sort_along(Z)
         self.assertEqual([f.name for f in s], ["bottom", "side", "top_big", "top_small", "slope"])
-        self.assertIsInstance(s[-2:], fm.FaceList)
+        self.assertIsInstance(s[-2:], fm.FrameList)
         self.assertEqual(s[-2].name, "top_small")
 
     def test_max_along_empty(self):
         with self.assertRaises(ValueError):
             step_faces().facing([1, 1, 1]).max_along(Z)
+
+    def test_where(self):
+        low = step_faces().where(lambda f: fm._as_frame(f).height(Z) < 10)
+        self.assertIsInstance(low, fm.FrameList)
+        self.assertEqual([f.name for f in low], ["bottom", "side"])
+
+    def test_parallel_on_edges(self):
+        edges = fm.FrameList(
+            [
+                FakeObj("along_x", frame(X, Y, Z, [0, 0, 0])),
+                FakeObj("along_minus_x", frame([-1, 0, 0], [0, -1, 0], Z, [0, 5, 0])),
+                FakeObj("along_y", frame(Y, [-1, 0, 0], Z, [5, 0, 0])),
+            ]
+        )
+        self.assertEqual([e.name for e in edges.parallel(X)], ["along_x", "along_minus_x"])
+
+    def test_plain_frames(self):
+        frames = fm.FrameList([point([0, 0, 1]), point([0, 0, 3]), point([0, 0, 2])])
+        self.assertEqual(frames.max_along(Z).origin, [0, 0, 3])
 
 
 if __name__ == "__main__":

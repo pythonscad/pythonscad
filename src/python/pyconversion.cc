@@ -221,7 +221,7 @@ int python_vectorval(PyObject *vec, int minval, int maxval, double *x, double *y
 }
 
 // Wrap a plain list into a list subclass from the pure-Python module
-// pythonscad._frame (e.g. "Frame" or "FaceList"). Steals the reference to
+// pythonscad._frame (e.g. "Frame" or "FrameList"). Steals the reference to
 // `list`. Falls back to returning the plain list if the module or class is
 // not available, so callers always get at least a list.
 PyObject *python_wrap_list_as(PyObject *list, const char *classname)
