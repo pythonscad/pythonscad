@@ -417,6 +417,75 @@ void python_unlock(void)
   }
   lockDepth--;
 }
+// Builds a calltip for a function written in Python (e.g. internal(),
+// external() in libraries/python/pythonscad). Format matches the ml_doc
+// strings of the native functions: first docstring line, then the
+// signature without type annotations.
+static const char *pythonFunctionCalltipHelper =
+  "def _calltip(f):\n"
+  "    import inspect\n"
+  "    try:\n"
+  "        sig = inspect.signature(f)\n"
+  "        params = [p.replace(annotation=p.empty) for p in sig.parameters.values()]\n"
+  "        sig = sig.replace(parameters=params, return_annotation=sig.empty)\n"
+  "        tip = f.__name__ + str(sig)\n"
+  "    except (TypeError, ValueError):\n"
+  "        tip = f.__name__ + '(...)'\n"
+  "    doc = inspect.getdoc(f)\n"
+  "    if doc:\n"
+  "        tip = doc.split('\\n', 1)[0] + '\\n' + tip\n"
+  "    return tip\n";
+
+static bool python_function_calltip(const char *funcname, std::string& result)
+{
+  if (!pythonMainModule) return false;
+
+  PyGILState_STATE gstate = PyGILState_Ensure();
+  bool ok = false;
+
+  // Look in the user's namespace first (from pythonscad import *),
+  // then in the pythonscad module itself if it was imported.
+  PyObject *func = PyDict_GetItemString(PyModule_GetDict(pythonMainModule.get()), funcname);
+  Py_XINCREF(func);
+  if (func == nullptr) {
+    PyObject *modname = PyUnicode_FromString("pythonscad");
+    PyObject *mod = modname ? PyImport_GetModule(modname) : nullptr;
+    Py_XDECREF(modname);
+    if (mod != nullptr) {
+      func = PyObject_GetAttrString(mod, funcname);
+      Py_DECREF(mod);
+    }
+    PyErr_Clear();
+  }
+
+  if (func != nullptr && PyFunction_Check(func)) {
+    PyObject *globals = PyDict_New();
+    if (globals != nullptr) {
+      PyDict_SetItemString(globals, "__builtins__", PyEval_GetBuiltins());
+      PyObject *code = Py_CompileString(pythonFunctionCalltipHelper, "<calltip>", Py_file_input);
+      PyObject *ret = code ? PyEval_EvalCode(code, globals, globals) : nullptr;
+      PyObject *helper = ret ? PyDict_GetItemString(globals, "_calltip") : nullptr;
+      PyObject *tip = helper ? PyObject_CallFunctionObjArgs(helper, func, nullptr) : nullptr;
+      if (tip != nullptr && PyUnicode_Check(tip)) {
+        const char *str = PyUnicode_AsUTF8(tip);
+        if (str != nullptr) {
+          result = str;
+          ok = true;
+        }
+      }
+      Py_XDECREF(tip);
+      Py_XDECREF(ret);
+      Py_XDECREF(code);
+      Py_DECREF(globals);
+    }
+  }
+  Py_XDECREF(func);
+  PyErr_Clear();  // A calltip lookup must never leave an exception behind.
+
+  PyGILState_Release(gstate);
+  return ok;
+}
+
 const char *python_calltip(const char *funcname)
 {
   for (PyMethodDef *m = PyOpenSCADFunctions; m->ml_name != NULL; m++) {
@@ -424,6 +493,9 @@ const char *python_calltip(const char *funcname)
       return m->ml_doc;
     }
   }
+  // Not a native function: maybe one defined in Python (pythonscad library).
+  static std::string pythonTip;  // Only called from the GUI thread.
+  if (python_function_calltip(funcname, pythonTip)) return pythonTip.c_str();
   return nullptr;  // nothing found
 }
 /*
