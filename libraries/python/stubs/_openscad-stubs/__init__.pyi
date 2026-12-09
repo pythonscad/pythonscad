@@ -7,6 +7,8 @@ if TYPE_CHECKING:
     import numpy as np
     import numpy.typing as npt
 
+from pythonscad._frame import Frame, FrameList
+
 PyOpenSCADs = Union["PyOpenSCAD", list["PyOpenSCAD"]]
 """Type for functions that accept either a single OpenSCAD object or a list of objects."""
 
@@ -623,16 +625,20 @@ class PyOpenSCAD:
         """Return a bounding-box shape for this object."""
         ...
 
-    def faces(self, triangulate: Optional[bool] = None) -> Optional[list]:
-        """Return face index lists for this object."""
+    def faces(self, triangulate: Optional[bool] = None) -> Optional[FrameList["PyOpenSCAD"]]:
+        """Return the faces of this object as a :class:`FrameList` of
+        ``polygon().multmatrix()`` objects. Each face's ``["matrix"]`` is a
+        :class:`Frame` whose local Z axis is the face normal."""
         ...
 
     def children(self) -> tuple["PyOpenSCAD", ...]:
         """Return direct child solids as a tuple."""
         ...
 
-    def edges(self) -> Optional[list["PyOpenSCAD"]]:
-        """Return 1D edge objects for 2D outline geometry."""
+    def edges(self) -> Optional[FrameList["PyOpenSCAD"]]:
+        """Return the edges of 2D outline geometry as a :class:`FrameList` of
+        ``edge().multmatrix()`` objects. Each edge's ``["matrix"]`` is a
+        :class:`Frame` whose local X axis runs along the edge."""
         ...
 
     def clone(self, obj: PyOpenSCADs) -> None:
@@ -657,6 +663,8 @@ class PyOpenSCAD:
 
     def __getattr__(self, name: str) -> Any: ...
     def __setattr__(self, name: str, value: Any) -> None: ...
+    @overload
+    def __getitem__(self, name: Literal["matrix"]) -> Frame: ...
     @overload
     def __getitem__(self, name: str) -> Any: ...
     @overload
@@ -1926,16 +1934,16 @@ def position(obj: PyOpenSCADs) -> Optional[Union[Vector2, Vector3]]:
     """Get the minimum corner of an object's bounding box."""
     ...
 
-def faces(obj: PyOpenSCADs, triangulate: Optional[bool] = None) -> Optional[list]:
-    """Export a list of faces from an object."""
+def faces(obj: PyOpenSCADs, triangulate: Optional[bool] = None) -> Optional[FrameList[PyOpenSCAD]]:
+    """Return the faces of ``obj`` as a :class:`FrameList` (see ``PyOpenSCAD.faces``)."""
     ...
 
 def children(obj: PyOpenSCADs) -> tuple[PyOpenSCAD, ...]:
     """Return direct child solids of ``obj`` as a tuple."""
     ...
 
-def edges(obj: PyOpenSCADs) -> Optional[list[PyOpenSCAD]]:
-    """Export 1D edge objects from 2D outline geometry."""
+def edges(obj: PyOpenSCADs) -> Optional[FrameList[PyOpenSCAD]]:
+    """Return the edges of 2D ``obj`` as a :class:`FrameList` (see ``PyOpenSCAD.edges``)."""
     ...
 
 def explode(obj: PyOpenSCADs, v: Sequence[Union[float, Sequence[float]]]) -> PyOpenSCAD:

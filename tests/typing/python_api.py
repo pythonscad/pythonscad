@@ -18,3 +18,18 @@ exporter.extend(colored_parts.items())
 exporter.export(prefix="out/watermelon-", suffix=".stl", mkdir=True)
 exporter.show()
 exporter.show(render=True)
+
+# faces()/edges() return a FrameList; f["matrix"] is a Frame
+from pythonscad import Frame, FrameList
+
+faces = cube(10).faces()
+if faces is not None:
+    up: FrameList[Openscad] = faces.facing([0, 0, 1])
+    top: Openscad = up.max_along([0, 0, 1])
+    top_frame: Frame = top["matrix"]
+    side_frame: Frame = faces.facing([1, 0, 0]).max_along([1, 0, 0])["matrix"]
+    line: Frame = top_frame.intersect(side_frame)
+    corner: Frame = top_frame.intersect(side_frame, plane2=faces[0]["matrix"])
+    plane: Frame = corner.combine(line=line)
+    first_two: FrameList[Openscad] = faces.sort_along([0, 0, 1])[:2]
+    normal: list[float] = plane.normal

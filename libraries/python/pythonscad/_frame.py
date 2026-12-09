@@ -54,9 +54,11 @@ directly by file path for unit testing.
 from __future__ import annotations
 
 import math as _math
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any, Callable, Generic, Iterable, Optional, Sequence, SupportsIndex, TypeVar, overload
 
 __all__ = ["EPS", "Frame", "FrameList"]
+
+_T = TypeVar("_T")
 
 #: Tolerance for degenerate cases (lengths and normalized dot/cross products).
 EPS = 1e-9
@@ -128,7 +130,7 @@ def _as_frame(obj: Any) -> "Frame":
     return mat if isinstance(mat, Frame) else Frame(mat)
 
 
-class Frame(list):
+class Frame(list[list[float]]):
     """4x4 matrix interpreted as a local coordinate system."""
 
     __slots__ = ()
@@ -287,36 +289,42 @@ class Frame(list):
         return _from_axes(x, _cross(z, x), z, self.origin)
 
 
-class FrameList(list):
+class FrameList(list[_T], Generic[_T]):
     """List of frames or of objects carrying a frame (faces, edges).
 
     Methods only look at the frames of the elements. Filters and sorting
     return a new FrameList (slices too), selectors return one element.
+    The element type is kept: ``faces()`` gives ``FrameList[PyOpenSCAD]``.
     """
 
     __slots__ = ()
 
-    def __getitem__(self, i):
-        result = super().__getitem__(i)
-        return FrameList(result) if isinstance(i, slice) else result
+    @overload
+    def __getitem__(self, i: SupportsIndex) -> _T: ...
+    @overload
+    def __getitem__(self, i: slice) -> "FrameList[_T]": ...
+    def __getitem__(self, i: "SupportsIndex | slice") -> "_T | FrameList[_T]":
+        if isinstance(i, slice):
+            return FrameList(super().__getitem__(i))
+        return super().__getitem__(i)
 
-    def where(self, pred: Callable[[Any], bool]) -> "FrameList":
+    def where(self, pred: Callable[[_T], bool]) -> "FrameList[_T]":
         """Elements for which ``pred(element)`` is true."""
         return FrameList(e for e in self if pred(e))
 
-    def facing(self, d: Sequence[float], tol_deg: float = 1.0) -> "FrameList":
+    def facing(self, d: Sequence[float], tol_deg: float = 1.0) -> "FrameList[_T]":
         """Elements whose normal (Z) deviates at most ``tol_deg`` degrees from ``d``."""
         return FrameList(e for e in self if _as_frame(e).is_facing(d, tol_deg))
 
-    def parallel(self, d: Sequence[float], tol_deg: float = 1.0) -> "FrameList":
+    def parallel(self, d: Sequence[float], tol_deg: float = 1.0) -> "FrameList[_T]":
         """Elements whose direction (X) is parallel or antiparallel to ``d``."""
         return FrameList(e for e in self if _as_frame(e).is_parallel(d, tol_deg))
 
-    def sort_along(self, d: Sequence[float]) -> "FrameList":
+    def sort_along(self, d: Sequence[float]) -> "FrameList[_T]":
         """Elements sorted by origin position along ``d``, lowest first."""
         return FrameList(sorted(self, key=lambda e: _as_frame(e).height(d)))
 
-    def max_along(self, d: Sequence[float]) -> Any:
+    def max_along(self, d: Sequence[float]) -> _T:
         """The element whose origin lies furthest in direction ``d``."""
         if len(self) == 0:
             raise ValueError("max_along() on an empty FrameList")
