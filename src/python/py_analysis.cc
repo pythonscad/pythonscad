@@ -666,7 +666,12 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
       }
       Vector3d pt =
         Vector3d((ptmin[0] + ptmax[0]) / 2.0, (ptmin[1] + ptmax[1]) / 2.0, (ptmin[2] + ptmax[2]) / 2.0);
-      Vector3d xdir = (ps->vertices[face[1]] - ps->vertices[face[0]]).normalized();
+      // The bounding box center is only on the face plane for axis-aligned
+      // faces. Project it onto the plane, otherwise the face (whose local z
+      // is dropped below) and its frame are offset along the normal.
+      pt -= zdir * zdir.dot(pt - ps->vertices[face[0]]);
+      Vector3d xdir = ps->vertices[face[1]] - ps->vertices[face[0]];
+      xdir = (xdir - zdir * zdir.dot(xdir)).normalized();  // keep the frame orthonormal
       Vector3d ydir = zdir.cross(xdir);
 
       Matrix4d mat;
