@@ -164,7 +164,7 @@ Get a list of face solids from an object. Each face is a 2D solid with a `matrix
 
 **Returns:** A [FrameList](frames.md#framelist) of 2D solid objects (`polygon().multmatrix()`). For each face:
 
-- `f["matrix"]` is a [Frame](frames.md#frame): origin at the center of the face's bounding box, projected onto the face plane; local Z = face normal, local X along the longest edge
+- `f["matrix"]` is a [Frame](frames.md#frame): origin at the area centroid of the face (holes subtracted), local Z = face normal, local X along the longest edge
 - `f["face_id"]` is the position of the face in the list
 - `f["neighbors"]` lists the ids of the faces sharing an edge with it, used by [`FrameList.neighbors()`](frames.md#framelist)
 

@@ -639,7 +639,8 @@ class PyOpenSCAD:
     def faces(self, triangulate: Optional[bool] = None) -> Optional[FrameList["PyOpenSCAD"]]:
         """Return the faces of this object as a :class:`FrameList` of
         ``polygon().multmatrix()`` objects. Each face's ``["matrix"]`` is a
-        :class:`Frame` whose local Z axis is the face normal. ``["face_id"]``
+        :class:`Frame` whose origin is the area centroid of the face and whose
+        local Z axis is the face normal. ``["face_id"]``
         is the face's position in the list and ``["neighbors"]`` the ids of
         the faces sharing an edge with it (see ``FrameList.neighbors``)."""
         ...

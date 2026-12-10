@@ -35,6 +35,7 @@
 #include "pyfunctions.h"
 #include "glview/ColorMap.h"
 #include "glview/RenderSettings.h"
+#include <cmath>
 #include <map>
 #include <set>
 
@@ -670,6 +671,46 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
       // faces. Project it onto the plane, otherwise the face (whose local z
       // is dropped below) and its frame are offset along the normal.
       pt -= zdir * zdir.dot(pt - ps->vertices[face[0]]);
+      // Use the area centroid of the face (holes subtracted) as origin. It is
+      // on the plane and does not depend on how the face lies in space.
+      // The projected bounding box center stays as fallback for degenerate faces.
+      {
+        const Vector3d& base = ps->vertices[face[0]];
+        auto loop_moments = [&](const IndexedFace& loop, double& area, Vector3d& moment) {
+          area = 0;
+          moment = Vector3d(0, 0, 0);
+          // fan from `base` over all edges, so it also works for hole loops
+          for (size_t i = 0; i < loop.size(); i++) {
+            const Vector3d& p1 = ps->vertices[loop[i]];
+            const Vector3d& p2 = ps->vertices[loop[(i + 1) % loop.size()]];
+            const double a = 0.5 * zdir.dot((p1 - base).cross(p2 - base));
+            area += a;
+            moment += a * (base + p1 + p2) / 3.0;
+          }
+        };
+        double area, outer_area;
+        Vector3d moment, outer_moment;
+        loop_moments(face, outer_area, outer_moment);
+        area = outer_area;
+        moment = outer_moment;
+        for (size_t k = 0; k < inds.size(); k++) {
+          if (face_parents[k] != (int)j) continue;
+          double hole_area;
+          Vector3d hole_moment;
+          loop_moments(inds[k], hole_area, hole_moment);
+          // holes must subtract, whatever their winding
+          if ((hole_area > 0) == (outer_area > 0)) {
+            hole_area = -hole_area;
+            hole_moment = -hole_moment;
+          }
+          area += hole_area;
+          moment += hole_moment;
+        }
+        if (std::abs(area) > 1e-12) {
+          const Vector3d centroid = moment / area;
+          pt = centroid - zdir * zdir.dot(centroid - base);
+        }
+      }
       Vector3d xdir = ps->vertices[face[1]] - ps->vertices[face[0]];
       xdir = (xdir - zdir * zdir.dot(xdir)).normalized();  // keep the frame orthonormal
       Vector3d ydir = zdir.cross(xdir);

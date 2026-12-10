@@ -233,3 +233,27 @@ the third.
 The same works for the icosahedron. For a cube the neighboring faces are
 parallel in pairs, so `intersect()` raises `ValueError`: a cube cannot be
 stellated.
+
+This construction needs a regular solid. On a subdivided sphere such as
+`sphere(3, style="octa")` the faces are not all alike, so the planes of the
+neighbors meet off-center. `sphere(3, style="octa", fn=4)` is the plain
+octahedron.
+
+**Example: centered spikes**
+
+For spikes centered on any face, put the tip on the normal through the
+face's origin, which is its area centroid:
+
+=== "Python"
+
+    ```python
+    from pythonscad import *
+
+    s = sphere(10, style="octa")
+    spikes = []
+    for f in s.faces():
+        c, n = f["matrix"].origin, f.normal
+        spikes.append(hull(f, [c[i] + 2 * n[i] for i in range(3)]))
+
+    union(s, *spikes).show()
+    ```
