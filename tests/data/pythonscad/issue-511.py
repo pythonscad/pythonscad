@@ -31,7 +31,9 @@ top = (circle(r=diameter/2, fn=base_style)
 
 fillet_mask = top.linear_extrude(3).scale([1.2,1.2,1]).down(2)
 
-base = skin(bottom, top).fillet(3,fillet_mask)
+# The mask reaches below the midpoints of the vertical edges, so only the
+# corner mode keeps the fillet on the top edges alone.
+base = skin(bottom, top).fillet(3,fillet_mask, selmode="corners")
 
 #fillet_mask.show()
 base.show()

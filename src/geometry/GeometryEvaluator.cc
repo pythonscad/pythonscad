@@ -1488,10 +1488,6 @@ std::shared_ptr<const Geometry> offset3D(const std::shared_ptr<const PolySet>& p
   }
 }
 
-std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> ps,
-                                                std::vector<bool> corner_selected, double r_, int bn,
-                                                double minang, double min_edge_len = 0);
-
 Vector3d createFilletRound(Vector3d pt)
 {
   double x = ((int)(pt[0] * 1e6)) / 1e6;
@@ -1768,7 +1764,9 @@ std::unique_ptr<const Geometry> addFillets(std::shared_ptr<const Geometry> resul
     corner_selected.push_back(sel);
   }
 
-  return createFilletInt(psr, corner_selected, r, fn, 30.0, FILLET_SLIVER_EDGE_RATIO * std::fabs(r));
+  // A seam edge joins two seam vertices.
+  auto seam_edge = [&corner_selected](int a, int b) { return corner_selected[a] && corner_selected[b]; };
+  return createFilletInt(psr, seam_edge, r, fn, 30.0, FILLET_SLIVER_EDGE_RATIO * std::fabs(r));
 }
 
 double concat_round(double x)

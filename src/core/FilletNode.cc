@@ -241,7 +241,7 @@ bool validateCollapsedMesh(const std::vector<IndexedFace>& indices,
 }  // namespace
 
 std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> ps,
-                                                std::vector<bool> corner_selected, double r_, int bn,
+                                                const FilletEdgeSelector& edge_sel, double r_, int bn,
                                                 double minang, double min_edge_len)
 {
   double cos_minang = cos(minang * 3.1415 / 180.0);
@@ -310,9 +310,39 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
   const double cos_seamgrow =
     cos(15.0 * M_PI / 180.0);  // max kink of a facet edge dissolved at a seam vertex
 
+  // Seam vertices: a vertex is selected when at least one selected edge
+  // touches it. The reshaping passes below reason about these vertices.
+  std::vector<bool> corner_selected(ps->vertices.size(), true);
   auto isSelected = [&](int v) {
     return v >= 0 && v < static_cast<int>(corner_selected.size()) && corner_selected[v];
   };
+  // Is edge a-b a fillet edge (a seam edge)? Without a selector every edge
+  // is; otherwise the selector decides, cached per edge. Edges that only
+  // appear while the mesh is reshaped (welds, collapses) are asked for
+  // lazily. Both corners must still be selected, so a vertex dropped by a
+  // collapse takes its edges with it.
+  std::unordered_map<EdgeKey, bool, boost::hash<EdgeKey>> edge_sel_cache;
+  auto edgeSelected = [&](int a, int b) -> bool {
+    if (a == b || !isSelected(a) || !isSelected(b)) return false;
+    if (!edge_sel) return true;
+    const EdgeKey key(a, b);
+    auto it = edge_sel_cache.find(key);
+    if (it != edge_sel_cache.end()) return it->second;
+    const bool sel = edge_sel(key.ind1, key.ind2);
+    edge_sel_cache.emplace(key, sel);
+    return sel;
+  };
+  if (edge_sel) {
+    std::vector<bool> derived(ps->vertices.size(), false);
+    for (const auto& f : merged) {
+      const int n = f.size();
+      for (int j = 0; j < n; j++) {
+        const int a = f[j], b = f[(j + 1) % n];
+        if (edgeSelected(a, b)) derived[a] = derived[b] = true;
+      }
+    }
+    corner_selected = std::move(derived);
+  }
   auto outerOf = [&](int fi) { return faceParents[fi] >= 0 ? faceParents[fi] : fi; };
   // Explicit return types: returning `calcTriangleNormal(...).head<3>()` from
   // an auto lambda would hand out an Eigen view into a destroyed temporary.
@@ -394,7 +424,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     // itself; where the seam runs back and forth (e.g. around letters) the
     // foot of one seam vertex may come close to or cross another part of the
     // seam, and the strips handle that as before.
-    auto seamEdge = [&](int i) { return isSelected(f[i]) && isSelected(f[(i + 1) % n]); };
+    auto seamEdge = [&](int i) { return edgeSelected(f[i], f[(i + 1) % n]); };
     if (inside) {
       double dmin = 1e30;
       for (int i = 0; i < n; i++)
@@ -1072,7 +1102,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
     for (size_t i = 0; i < vertices_copy.size(); i++) corner_rounds.push_back(empty);
 
     for (auto& e : edge_db) {
-      if (corner_selected[e.first.ind1] && corner_selected[e.first.ind2]) {
+      if (edgeSelected(e.first.ind1, e.first.ind2)) {
         assert(e.second.facea >= 0);
         assert(e.second.faceb >= 0);
         auto& facea = merged[e.second.facea];
@@ -1515,7 +1545,7 @@ std::unique_ptr<const Geometry> createFilletInt(std::shared_ptr<const PolySet> p
                             .normalized();
       for (int i = 0; i < n; i++) {
         const int w1 = f[i], w2 = f[(i + 1) % n];
-        if (!isSelected(w1) || !isSelected(w2)) continue;
+        if (!edgeSelected(w1, w2)) continue;
         if (w1 == (int)v || w2 == (int)v || list_included(corner_rounds[v], w1) ||
             list_included(corner_rounds[v], w2))
           continue;
@@ -2058,7 +2088,6 @@ std::unique_ptr<const Geometry> FilletNode::createGeometry() const
 {
   std::shared_ptr<const PolySet> ps;
   std::shared_ptr<PolySet> ps_merged;
-  std::vector<bool> corner_selected;
   if (this->children.size() >= 1) {
     ps = childToPolySet(this->children[0]);
     if (ps == nullptr) return std::unique_ptr<PolySet>();
@@ -2071,17 +2100,27 @@ std::unique_ptr<const Geometry> FilletNode::createGeometry() const
     ps_merged->indices = mergeTriangles(ps->indices, normals, newnormals, faceParents, ps->vertices);
 
   } else return std::unique_ptr<PolySet>();
+
+  FilletEdgeSelector edge_sel = nullptr;  // no mask: every edge is a candidate (minang still filters)
   if (this->children.size() >= 2) {
     std::shared_ptr<const PolySet> sel = childToPolySet(this->children[1]);
-    if (sel != nullptr) {
-      auto sel_tess = PolySetUtils::tessellate_faces(*sel);
-      for (size_t i = 0; i < ps_merged->vertices.size(); i++) {
-        corner_selected.push_back(sel_tess->point_inside(ps_merged->vertices[i]));
+    if (sel == nullptr) {
+      edge_sel = [](int, int) { return false; };  // unusable mask: select nothing
+    } else {
+      std::shared_ptr<const PolySet> mask = PolySetUtils::tessellate_faces(*sel);
+      std::shared_ptr<const PolySet> obj = ps_merged;
+      if (this->selmode == FilletSelMode::Corners) {
+        // An edge is selected when the mask covers both of its corners.
+        auto corner_in = std::make_shared<std::vector<bool>>();
+        for (const auto& v : obj->vertices) corner_in->push_back(mask->point_inside(v));
+        edge_sel = [corner_in](int a, int b) { return (*corner_in)[a] && (*corner_in)[b]; };
+      } else {
+        // An edge is selected when the mask covers its midpoint.
+        edge_sel = [mask, obj](int a, int b) {
+          return mask->point_inside(0.5 * (obj->vertices[a] + obj->vertices[b]));
+        };
       }
     }
-
-  } else {
-    for (size_t i = 0; i < ps_merged->vertices.size(); i++) corner_selected.push_back(true);
   }
-  return createFilletInt(ps_merged, corner_selected, this->r, this->fn, this->minang, 0);
+  return createFilletInt(ps_merged, edge_sel, this->r, this->fn, this->minang, 0);
 }

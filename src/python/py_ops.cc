@@ -501,14 +501,26 @@ PyObject *python_oo_repair(PyObject *self, PyObject *args, PyObject *kwargs)
   return python_repair_core(self, color);
 }
 
-PyObject *python_fillet_core(PyObject *obj, double r, int fn, PyObject *sel, double minang)
+PyObject *python_fillet_core(PyObject *obj, double r, int fn, PyObject *sel, double minang,
+                             const char *selmode)
 {
+  FilletSelMode mode = FilletSelMode::Edges;
+  if (selmode != nullptr) {
+    if (!strcmp(selmode, "edges")) mode = FilletSelMode::Edges;
+    else if (!strcmp(selmode, "corners")) mode = FilletSelMode::Corners;
+    else {
+      PyErr_Format(PyExc_ValueError, "fillet: selmode must be \"edges\" or \"corners\", not \"%s\"",
+                   selmode);
+      return NULL;
+    }
+  }
   DECLARE_INSTANCE();
   auto node = std::make_shared<FilletNode>(instance);
   PyTypeObject *type = &PyOpenSCADType;
   node->r = r;
   node->fn = fn;
   node->minang = minang;
+  node->selmode = mode;
   PyObject *obj_dict_raw = nullptr;
   PyObject *sel_dict_raw = nullptr;
   if (obj != nullptr) {
@@ -548,14 +560,16 @@ PyObject *python_fillet(PyObject *self, PyObject *args, PyObject *kwargs)
   double r = 1.0;
   double fn = 3;
   double minang = 30;
-  char *kwlist[] = {"obj", "r", "sel", "fn", "minang", NULL};
+  const char *selmode = nullptr;
+  char *kwlist[] = {"obj", "r", "sel", "fn", "minang", "selmode", NULL};
   PyObject *obj = NULL;
   PyObject *sel = NULL;
-  if (!PyArg_ParseTupleAndKeywords(args, kwargs, "Od|Odd", kwlist, &obj, &r, &sel, &fn, &minang)) {
+  if (!PyArg_ParseTupleAndKeywords(args, kwargs, "Od|Odds", kwlist, &obj, &r, &sel, &fn, &minang,
+                                   &selmode)) {
     PyErr_SetString(PyExc_TypeError, "error during parsing\n");
     return NULL;
   }
-  return python_fillet_core(obj, r, fn, sel, minang);
+  return python_fillet_core(obj, r, fn, sel, minang, selmode);
 }
 
 PyObject *python_oo_fillet(PyObject *obj, PyObject *args, PyObject *kwargs)
@@ -564,12 +578,13 @@ PyObject *python_oo_fillet(PyObject *obj, PyObject *args, PyObject *kwargs)
   double fn = NAN;
   double minang = 30;
   PyObject *sel = nullptr;
-  char *kwlist[] = {"r", "sel", "fn", "minang", NULL};
-  if (!PyArg_ParseTupleAndKeywords(args, kwargs, "d|Odd", kwlist, &r, &sel, &fn, &minang)) {
+  const char *selmode = nullptr;
+  char *kwlist[] = {"r", "sel", "fn", "minang", "selmode", NULL};
+  if (!PyArg_ParseTupleAndKeywords(args, kwargs, "d|Odds", kwlist, &r, &sel, &fn, &minang, &selmode)) {
     PyErr_SetString(PyExc_TypeError, "error during parsing\n");
     return NULL;
   }
-  return python_fillet_core(obj, r, fn, sel, minang);
+  return python_fillet_core(obj, r, fn, sel, minang, selmode);
 }
 
 #if defined(ENABLE_EXPERIMENTAL) && defined(ENABLE_CGAL)
