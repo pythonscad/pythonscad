@@ -20,6 +20,7 @@ exporter.show()
 exporter.show(render=True)
 
 # faces()/edges() return a FrameList; f["matrix"] is a Frame
+from openscad import hull
 from pythonscad import Frame, FrameList
 
 faces = cube(10).faces()
@@ -33,3 +34,8 @@ if faces is not None:
     plane: Frame = corner.combine(line=line)
     first_two: FrameList[Openscad] = faces.sort_along([0, 0, 1])[:2]
     normal: list[float] = plane.normal
+    nbs: FrameList[Openscad] = faces.neighbors(top)
+    face_id: int = top["face_id"]
+    spike: Openscad = hull(top, corner)
+    cloud: Openscad = hull([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1])
+    framed: Openscad = hull(cube(1), [corner, line])

@@ -639,7 +639,9 @@ class PyOpenSCAD:
     def faces(self, triangulate: Optional[bool] = None) -> Optional[FrameList["PyOpenSCAD"]]:
         """Return the faces of this object as a :class:`FrameList` of
         ``polygon().multmatrix()`` objects. Each face's ``["matrix"]`` is a
-        :class:`Frame` whose local Z axis is the face normal."""
+        :class:`Frame` whose local Z axis is the face normal. ``["face_id"]``
+        is the face's position in the list and ``["neighbors"]`` the ids of
+        the faces sharing an edge with it (see ``FrameList.neighbors``)."""
         ...
 
     def children(self) -> tuple["PyOpenSCAD", ...]:
@@ -676,6 +678,10 @@ class PyOpenSCAD:
     def __setattr__(self, name: str, value: Any) -> None: ...
     @overload
     def __getitem__(self, name: Literal["matrix"]) -> Frame: ...
+    @overload
+    def __getitem__(self, name: Literal["face_id"]) -> int: ...
+    @overload
+    def __getitem__(self, name: Literal["neighbors"]) -> list[int]: ...
     @overload
     def __getitem__(self, name: str) -> Any: ...
     @overload
@@ -1235,11 +1241,18 @@ def intersection(*objects: PyOpenSCADs) -> PyOpenSCAD:
     """
     ...
 
-def hull(*objects: PyOpenSCADs) -> PyOpenSCAD:
-    """Create a convex hull of multiple objects.
+def hull(*objects: Union[PyOpenSCADs, Frame, Vector3, Sequence[Union[Frame, Vector3]]]) -> PyOpenSCAD:
+    """Create a convex hull of objects and points.
 
     Args:
-        *objects: Variable number of OpenSCAD objects or lists of objects.
+        *objects: OpenSCAD objects, lists of objects, and points. A point is
+            an ``[x, y, z]`` vector or a :class:`Frame` (its origin); lists
+            of points are accepted too.
+
+    The hull is computed in 3D when points are given, when a 2D object is
+    placed in 3D (such as a face from ``faces()``), or when 2D and 3D
+    objects are mixed; 2D objects then contribute their corners. Only 2D
+    objects in the XY plane give a 2D hull.
 
     Returns:
         A new object. The original object is unaffected.

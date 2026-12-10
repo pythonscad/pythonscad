@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "core/ModuleInstantiation.h"
 #include "core/node.h"
@@ -23,4 +24,6 @@ public:
   Vector3d newsize;
   Eigen::Matrix<bool, 3, 1> autosize;
   CgalAdvType type;
+  // hull() only: extra points (e.g. Frame origins) added to the hull
+  std::vector<Vector3d> points;
 };

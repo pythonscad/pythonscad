@@ -258,6 +258,27 @@ class FrameListTests(unittest.TestCase):
         )
         self.assertEqual([e.name for e in edges.parallel(X)], ["along_x", "along_minus_x"])
 
+    def test_neighbors(self):
+        class Face(FakeObj):
+            def __init__(self, fid, nbs):
+                super().__init__("f%d" % fid, fm.Frame())
+                self.d = {"face_id": fid, "neighbors": nbs}
+
+            def __getitem__(self, key):
+                return self.d[key] if key in self.d else super().__getitem__(key)
+
+        faces = fm.FrameList([Face(0, [1, 2]), Face(1, [0]), Face(2, [0, 3]), Face(3, [2])])
+        nb = faces.neighbors(faces[0])
+        self.assertIsInstance(nb, fm.FrameList)
+        self.assertEqual([f.name for f in nb], ["f1", "f2"])
+        # filtered list: only neighbors still present
+        self.assertEqual([f.name for f in faces[2:].neighbors(faces[2])], ["f3"])
+        # plain frames in the list are skipped
+        mixed = fm.FrameList([fm.Frame(), faces[1]])
+        self.assertEqual([f.name for f in mixed.neighbors(faces[0])], ["f1"])
+        with self.assertRaises(TypeError):
+            faces.neighbors(fm.Frame())
+
     def test_plain_frames(self):
         frames = fm.FrameList([point([0, 0, 1]), point([0, 0, 3]), point([0, 0, 2])])
         self.assertEqual(frames.max_along(Z).origin, [0, 0, 3])

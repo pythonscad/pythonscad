@@ -24,6 +24,11 @@ Every solid has a default handle called `origin`, which starts as the identity m
 
 Handles are stored as regular attributes on the solid and persist through transformations.
 
+Handles returned by PythonSCAD are [Frames](frames.md#frame): besides being
+4x4 matrices, they offer `origin`, `normal`, `height()` and the
+construction methods `intersect()` and `combine()`. The initial `origin`
+is a plain identity matrix; `Frame(obj.origin)` turns it into a Frame.
+
 ---
 
 ## align

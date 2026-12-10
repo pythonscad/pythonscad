@@ -20,6 +20,9 @@ the frame itself:
 * ``normal``, ``is_facing()``, ``facing()``: plane reading (Z)
 * ``x``, ``parallel()``: line reading (X)
 * ``origin``, ``height()``, ``sort_along()``, ``max_along()``: point reading
+
+``FrameList.neighbors()`` is the one exception: it uses the edge adjacency
+that ``faces()`` records on each face, not the frames.
 * ``intersect()`` reads ``self`` as a plane, ``combine()`` reads ``self`` as
   a point; the keyword names the reading of the argument.
 
@@ -128,6 +131,17 @@ def _as_frame(obj: Any) -> "Frame":
     if mat is None:
         raise TypeError("expected a Frame, a 4x4 matrix or an object with a matrix")
     return mat if isinstance(mat, Frame) else Frame(mat)
+
+
+def _face_id(obj: Any) -> Optional[int]:
+    """``obj["face_id"]`` for faces from faces(), None for anything else."""
+    if isinstance(obj, (list, tuple)):
+        return None
+    try:
+        fid = obj["face_id"]
+    except (KeyError, TypeError, IndexError):
+        return None
+    return fid if isinstance(fid, int) else None
 
 
 class Frame(list[list[float]]):
@@ -323,6 +337,22 @@ class FrameList(list[_T], Generic[_T]):
     def sort_along(self, d: Sequence[float]) -> "FrameList[_T]":
         """Elements sorted by origin position along ``d``, lowest first."""
         return FrameList(sorted(self, key=lambda e: _as_frame(e).height(d)))
+
+    def neighbors(self, face: Any) -> "FrameList[_T]":
+        """Faces of this list sharing an edge with ``face``.
+
+        Uses the ``["face_id"]`` and ``["neighbors"]`` entries that
+        ``faces()`` stores on each face, so it also works on filtered lists
+        (only neighbors still in the list are returned) and after the faces
+        were transformed.
+        """
+        try:
+            ids = set(face["neighbors"])
+        except (KeyError, TypeError, IndexError):
+            ids = None
+        if ids is None:
+            raise TypeError("neighbors() needs a face returned by faces()")
+        return FrameList(e for e in self if _face_id(e) in ids)
 
     def max_along(self, d: Sequence[float]) -> _T:
         """The element whose origin lies furthest in direction ``d``."""

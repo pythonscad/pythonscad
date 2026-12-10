@@ -35,6 +35,8 @@
 #include "pyfunctions.h"
 #include "glview/ColorMap.h"
 #include "glview/RenderSettings.h"
+#include <map>
+#include <set>
 
 PyObject *python_mesh_core(PyObject *obj, bool tessellate, bool color)
 {
@@ -619,6 +621,29 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
     for (size_t i = 0; i < face_parents.size(); i++)
       if (face_parents[i] == -1) resultlen++;
 
+    // Face ids (position in the result) and neighbors: faces sharing an edge,
+    // i.e. a pair of vertex indices. Hole outlines count for their parent face.
+    std::vector<int> face_id(inds.size(), -1);
+    int nextid = 0;
+    for (size_t j = 0; j < inds.size(); j++)
+      if (face_parents[j] == -1 && inds[j].size() >= 3) face_id[j] = nextid++;
+    std::map<std::pair<int, int>, std::vector<int>> edge_faces;
+    for (size_t j = 0; j < inds.size(); j++) {
+      const int owner = face_parents[j] == -1 ? face_id[j] : face_id[face_parents[j]];
+      if (owner < 0) continue;
+      const auto& loop = inds[j];
+      for (size_t i = 0; i < loop.size(); i++) {
+        const int a = loop[i], b = loop[(i + 1) % loop.size()];
+        edge_faces[{std::min(a, b), std::max(a, b)}].push_back(owner);
+      }
+    }
+    std::vector<std::set<int>> face_neighbors(nextid);
+    for (const auto& [edge, owners] : edge_faces) {
+      for (int f1 : owners)
+        for (int f2 : owners)
+          if (f1 != f2) face_neighbors[f1].insert(f2);
+    }
+
     PyObject *pyth_faces = PyList_New(resultlen);
 
     for (size_t j = 0; j < inds.size(); j++) {
@@ -716,6 +741,19 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
         mult->children.push_back(poly);
 
         PyObject *pyth_face = PyOpenSCADObjectFromNode(type, mult);
+        // plain ints, so they are carried along unchanged by transformations
+        PyObject *facedict = ((PyOpenSCADObject *)pyth_face)->dict;
+        PyObject *pyid = PyLong_FromLong(face_id[j]);
+        PyDict_SetItemString(facedict, "face_id", pyid);
+        Py_DECREF(pyid);
+        PyObject *pyneighbors = PyList_New(0);
+        for (int nb : face_neighbors[face_id[j]]) {
+          PyObject *pynb = PyLong_FromLong(nb);
+          PyList_Append(pyneighbors, pynb);
+          Py_DECREF(pynb);
+        }
+        PyDict_SetItemString(facedict, "neighbors", pyneighbors);
+        Py_DECREF(pyneighbors);
         PyList_SetItem(pyth_faces, resultiter++, pyth_face);
       }
     }

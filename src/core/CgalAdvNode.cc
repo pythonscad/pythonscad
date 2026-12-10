@@ -120,7 +120,21 @@ std::string CgalAdvNode::toString() const
   switch (type) {
   case CgalAdvType::MINKOWSKI: stream << "(convexity = " << this->convexity << ")"; break;
   case CgalAdvType::HULL:
-  case CgalAdvType::FILL:      stream << "()"; break;
+    // points are part of the cache key, so they must appear here
+    stream << "(";
+    if (!this->points.empty()) {
+      stream.precision(17);  // full precision: nearby points must not share a cache entry
+      stream << "points = [";
+      for (size_t i = 0; i < this->points.size(); i++) {
+        const Vector3d& p = this->points[i];
+        if (i > 0) stream << ", ";
+        stream << "[" << p[0] << ", " << p[1] << ", " << p[2] << "]";
+      }
+      stream << "]";
+    }
+    stream << ")";
+    break;
+  case CgalAdvType::FILL: stream << "()"; break;
   case CgalAdvType::RESIZE:
     stream << "(newsize = [" << this->newsize[0] << "," << this->newsize[1] << "," << this->newsize[2]
            << "]" << ", auto = [" << this->autosize[0] << "," << this->autosize[1] << ","

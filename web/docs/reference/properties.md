@@ -162,7 +162,11 @@ Get a list of face solids from an object. Each face is a 2D solid with a `matrix
 | `obj` | solid | — | The object to extract faces from |
 | `triangulate` | bool | `False` | Return triangulated faces |
 
-**Returns:** A list of 2D solid objects, each with a `.matrix` attribute (4x4 transformation matrix showing the face's position and orientation).
+**Returns:** A [FrameList](frames.md#framelist) of 2D solid objects (`polygon().multmatrix()`). For each face:
+
+- `f["matrix"]` is a [Frame](frames.md#frame): origin at the center of the face, local Z = face normal, local X along the longest edge
+- `f["face_id"]` is the position of the face in the list
+- `f["neighbors"]` lists the ids of the faces sharing an edge with it, used by [`FrameList.neighbors()`](frames.md#framelist)
 
 **Examples:**
 
@@ -178,13 +182,16 @@ Get a list of face solids from an object. Each face is a 2D solid with a `matrix
     for f in face_list:
         flower |= f.linear_extrude(height=4)
     flower.show()
+
+    # Select faces
+    top = cube(10).faces().facing([0, 0, 1]).max_along([0, 0, 1])
     ```
 
 ---
 
 ## edges
 
-Get a list of edge solids from a face or 2D object.
+Get a list of edge solids from a face or 2D object. Currently not available for 3D objects.
 
 **Syntax:**
 
@@ -195,7 +202,7 @@ Get a list of edge solids from a face or 2D object.
     edges(obj)
     ```
 
-**Returns:** A list of edge solids, each with a `.matrix` attribute.
+**Returns:** A [FrameList](frames.md#framelist) of 1D edge solids (`edge().multmatrix()`). Each edge's `e["matrix"]` is a [Frame](frames.md#frame) whose local X axis runs along the edge and whose local Z axis is the normal of the outline.
 
 **Examples:**
 
@@ -207,6 +214,9 @@ Get a list of edge solids from a face or 2D object.
     sq = square(10)
     edge_list = sq.edges()
     print(len(edge_list))
+
+    # Edges along X
+    print(len(edge_list.parallel([1, 0, 0])))   # 2
     ```
 
 ---
