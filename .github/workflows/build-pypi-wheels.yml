@@ -98,7 +98,7 @@ jobs:
           fi
 
       - name: Build wheel
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
 
       - uses: actions/upload-artifact@v7
         with:
@@ -197,7 +197,7 @@ jobs:
           key: ${{ steps.windows-vcpkg-cache.outputs.cache-primary-key }}
 
       - name: Build wheel
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         env:
           CIBW_BEFORE_ALL_WINDOWS: python -c "print('Windows wheel dependencies already installed by workflow')"
 
