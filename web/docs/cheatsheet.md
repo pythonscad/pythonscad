@@ -571,13 +571,13 @@
       <div>Faces sharing an edge with a face</div>
       <div><code>a, b, c = faces.neighbors(f)</code></div>
 
-      <div class="func"><code><a href="../reference/frames/#construction-intersect-and-combine">plane.intersect</a>(plane, line=, plane2=)</code></div>
+      <div class="func"><code><a href="../reference/frames/#construction-intersect-and-combine">a.intersect</a>(b, plane2=)</code></div>
       <div>Plane ∩ plane = line, plane ∩ line = point, three planes = point</div>
-      <div><code>apex = a["matrix"].intersect(b, plane2=c)</code></div>
+      <div><code>apex = a.intersect(b.intersect(c))</code></div>
 
-      <div class="func"><code><a href="../reference/frames/#construction-intersect-and-combine">point.combine</a>(point=, line=, point2=)</code></div>
+      <div class="func"><code><a href="../reference/frames/#construction-intersect-and-combine">p.combine</a>(q, point2=)</code></div>
       <div>Point + point = line, point + line = plane, three points = plane</div>
-      <div><code>plane = p.combine(line=edge)</code></div>
+      <div><code>plane = p.combine(edge)</code></div>
   </div>
 </div>
 

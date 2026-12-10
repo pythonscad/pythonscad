@@ -168,6 +168,8 @@ Get a list of face solids from an object. Each face is a 2D solid with a `matrix
 - `f["face_id"]` is the position of the face in the list
 - `f["neighbors"]` lists the ids of the faces sharing an edge with it, used by [`FrameList.neighbors()`](frames.md#framelist)
 
+Faces offer the [Frame members](frames.md#frame-members-on-faces-and-edges) `intersect`, `combine`, `normal` etc. directly.
+
 **Examples:**
 
 === "Python"
@@ -202,7 +204,7 @@ Get a list of edge solids from a face or 2D object. Currently not available for 
     edges(obj)
     ```
 
-**Returns:** A [FrameList](frames.md#framelist) of 1D edge solids (`edge().multmatrix()`). Each edge's `e["matrix"]` is a [Frame](frames.md#frame) whose local X axis runs along the edge and whose local Z axis is the normal of the outline.
+**Returns:** A [FrameList](frames.md#framelist) of 1D edge solids (`edge().multmatrix()`). Each edge's `e["matrix"]` is a [Frame](frames.md#frame) whose local X axis runs along the edge and whose local Z axis is the normal of the outline. `e["edge_id"]` marks it as an edge, so it is read as a line in [construction](frames.md#construction-intersect-and-combine).
 
 **Examples:**
 

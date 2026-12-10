@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     import numpy as np
     import numpy.typing as npt
 
-from pythonscad._frame import Frame, FrameList
+from pythonscad._frame import Frame, FrameList, Kind
 
 PyOpenSCADs = Union["PyOpenSCAD", list["PyOpenSCAD"]]
 """Type for functions that accept either a single OpenSCAD object or a list of objects."""
@@ -651,7 +651,49 @@ class PyOpenSCAD:
     def edges(self) -> Optional[FrameList["PyOpenSCAD"]]:
         """Return the edges of 2D outline geometry as a :class:`FrameList` of
         ``edge().multmatrix()`` objects. Each edge's ``["matrix"]`` is a
-        :class:`Frame` whose local X axis runs along the edge."""
+        :class:`Frame` whose local X axis runs along the edge; ``["edge_id"]``
+        marks it as an edge (a line)."""
+        ...
+
+    # --- Frame members of faces and edges ---------------------------------
+    # Faces from faces() and edges from edges() forward these to their
+    # Frame (obj["matrix"]); a face is read as a plane, an edge as a line.
+    # Other objects raise AttributeError.
+
+    def intersect(
+        self, other: Any = None, *, plane: Any = None, line: Any = None, plane2: Any = None
+    ) -> Frame:
+        """Faces/edges only: see :meth:`Frame.intersect`."""
+        ...
+
+    def combine(self, other: Any = None, *, point: Any = None, line: Any = None, point2: Any = None) -> Frame:
+        """Faces/edges only: see :meth:`Frame.combine`."""
+        ...
+
+    @property
+    def normal(self) -> list[float]:
+        """Faces/edges only: normal (local Z axis) of the frame."""
+        ...
+
+    @property
+    def kind(self) -> Optional[Kind]:
+        """Faces/edges only: "plane" for faces, "line" for edges."""
+        ...
+
+    def height(self, d: Vector3) -> float:
+        """Faces/edges only: position of the frame origin along ``d``."""
+        ...
+
+    def is_facing(self, d: Vector3, tol_deg: float = 1.0) -> bool:
+        """Faces/edges only: see :meth:`Frame.is_facing`."""
+        ...
+
+    def is_parallel(self, d: Vector3, tol_deg: float = 1.0) -> bool:
+        """Faces/edges only: see :meth:`Frame.is_parallel`."""
+        ...
+
+    def z_along_x(self) -> Frame:
+        """Faces/edges only: see :meth:`Frame.z_along_x`."""
         ...
 
     def clone(self, obj: PyOpenSCADs) -> None:
@@ -682,6 +724,8 @@ class PyOpenSCAD:
     def __getitem__(self, name: Literal["face_id"]) -> int: ...
     @overload
     def __getitem__(self, name: Literal["neighbors"]) -> list[int]: ...
+    @overload
+    def __getitem__(self, name: Literal["edge_id"]) -> int: ...
     @overload
     def __getitem__(self, name: str) -> Any: ...
     @overload

@@ -19,8 +19,7 @@ and Z axes, column 3 is the origin. Handles (such as `obj.origin` after a
 transformation), `obj["matrix"]` and all matrices returned by PythonSCAD are
 frames.
 
-A frame does not know what it stands for. The same frame can be read in
-three ways:
+The same frame can be read in three ways:
 
 | Reading | Uses | Typical source |
 |---------|------|----------------|
@@ -29,6 +28,26 @@ three ways:
 | **plane** | local XY plane, normal = local Z | elements of `faces()` |
 
 The name of each method or keyword states which reading it uses.
+
+### kind
+
+For construction, a frame can also carry `kind`: `"point"`, `"line"`,
+`"plane"` or `None`. Results of `intersect()` and `combine()` have it set,
+faces count as `"plane"` and edges as `"line"`. It decides how a frame
+passed as positional argument is read, so constructions can be nested:
+`a.intersect(b.intersect(c))`.
+
+`kind` is only a hint. A frame that went through a transformation (for
+example a handle on a moved object) comes back with `kind` `None`. Then
+`intersect()` reads it as a plane and `combine()` as a point, and a keyword
+(`plane=`, `line=`, `point=`) makes the reading explicit.
+
+=== "Python"
+
+    ```python
+    Frame()                   # identity, kind None
+    Frame(m, kind="line")     # from a 4x4 matrix, read as a line
+    ```
 
 **Properties and methods:**
 
@@ -41,6 +60,7 @@ The name of each method or keyword states which reading it uses.
 | `is_parallel(d, tol_deg=1)` | line | X axis parallel or antiparallel to `d` |
 | `height(d)` | point | Position of the origin along direction `d` |
 | `z_along_x()` | line | Same frame rotated so that local Z points along the line, to place Z-oriented objects (cylinder, extrusions) along it |
+| `kind` | — | `"point"`, `"line"`, `"plane"` or `None`, see above |
 | `intersect(...)` | plane | Construction, see below |
 | `combine(...)` | point | Construction, see below |
 
@@ -51,10 +71,18 @@ The name of each method or keyword states which reading it uses.
     ```python
     from pythonscad import *
 
-    top = cube(10).faces().facing([0, 0, 1])[0]["matrix"]
-    print(top.origin)   # [5.0, 5.0, 10.0]
-    print(top.normal)   # [0.0, 0.0, 1.0]
+    top = cube(10).faces().facing([0, 0, 1])[0]
+    print(top.normal)             # [0.0, 0.0, 1.0]
+    print(top["matrix"].origin)   # [5.0, 5.0, 10.0]
     ```
+
+### Frame members on faces and edges
+
+Faces from `faces()` and edges from `edges()` offer `intersect`, `combine`,
+`normal`, `height`, `is_facing`, `is_parallel`, `z_along_x` and `kind`
+directly; they are forwarded to their frame `obj["matrix"]`. A face is read
+as a plane, an edge as a line. Handles with the same name take precedence;
+other objects raise `AttributeError`.
 
 ---
 
@@ -101,7 +129,7 @@ returns only the neighbors still in the list, and on transformed faces.
     sides = faces.neighbors(top)
 
     # anything else with a predicate
-    low = faces.where(lambda f: f["matrix"].height([0, 0, 1]) < 5)
+    low = faces.where(lambda f: f.height([0, 0, 1]) < 5)
 
     # edges of a 2D outline along X
     along_x = square(10).edges().parallel([1, 0, 0])
@@ -111,30 +139,35 @@ returns only the neighbors still in the list, and on transformed faces.
 
 ## Construction: intersect and combine
 
-Points, lines and planes can be intersected and combined. `intersect()`
-always reads `self` as a **plane**, `combine()` always reads `self` as a
-**point**. The keyword names the reading of the argument. Arguments may be
-frames, 4x4 lists or faces/edges.
+Points, lines and planes can be intersected and combined. Both `self` and
+the argument are read by their [kind](#kind); without kind, `intersect()`
+reads a frame as a plane and `combine()` as a point. A keyword forces the
+reading of the argument. Arguments may be frames, 4x4 lists or faces/edges.
 
 | Call | Result |
 |------|--------|
 | `plane.intersect(plane2)` | line |
-| `plane.intersect(line=l)` | point |
+| `plane.intersect(line)`, `line.intersect(plane)` | point |
 | `plane.intersect(plane2, plane2=plane3)` | point (three planes) |
-| `point.combine(point=q)` | line |
-| `point.combine(line=l)` | plane |
-| `point.combine(point=q, point2=r)` | plane (three points) |
+| `point.combine(point2)` | line |
+| `point.combine(line)`, `line.combine(point)` | plane |
+| `point.combine(q, point2=r)` | plane (three points) |
 
-Results keep as much orientation of `self` as possible:
+Keyword forms: `intersect(plane=...)`, `intersect(line=...)`,
+`combine(point=...)`, `combine(line=...)`. Other combinations (two lines,
+a point in `intersect()`, a plane in `combine()`) raise `TypeError`.
 
-| Call | Origin | X | Z |
-|------|--------|---|---|
-| `E.intersect(plane)` | point of the line closest to the world origin | line direction | normal of `E` |
-| `E.intersect(line=l)` | intersection point | from `E` | normal of `E` |
-| `E.intersect(p2, plane2=p3)` | intersection point | from `E` | normal of `E` |
-| `P.combine(point=q)` | `P` | towards `q` | world Z made perpendicular to X; world Y if X is within about 26° of Z |
-| `P.combine(line=l)` | foot of the perpendicular from `P` to `l` | line direction | X × (towards `P`) |
-| `P.combine(point=q, point2=r)` | `P` | towards `q` | (q − P) × (r − P) |
+Results keep as much orientation as possible (`E` is the plane, `P` the
+point, regardless of which side of the call they are on):
+
+| Construction | Origin | X | Z |
+|--------------|--------|---|---|
+| plane `E` ∩ plane | point of the line closest to the world origin | line direction | normal of `E` (`self`) |
+| plane `E` ∩ line | intersection point | from `E` | normal of `E` |
+| three planes `E`, ... | intersection point | from `E` (`self`) | normal of `E` |
+| point `P` + point `q` | `P` (`self`) | towards `q` | world Z made perpendicular to X; world Y if X is within about 26° of Z |
+| point `P` + line `l` | foot of the perpendicular from `P` to `l` | line direction | X × (towards `P`) |
+| point `P` + `q` + `r` | `P` (`self`) | towards `q` | (q − P) × (r − P) |
 
 So a point cut out of a face lies on it with the face's orientation and can
 be used as a handle directly.
@@ -151,18 +184,19 @@ tolerance is `pythonscad._frame.EPS`.
     from pythonscad import *
 
     faces = cube(10).faces()
-    top   = faces.facing([0, 0, 1])[0]["matrix"]
-    right = faces.facing([1, 0, 0])[0]["matrix"]
-    back  = faces.facing([0, 1, 0])[0]["matrix"]
+    top   = faces.facing([0, 0, 1])[0]
+    right = faces.facing([1, 0, 0])[0]
+    back  = faces.facing([0, 1, 0])[0]
 
     edge   = top.intersect(right)                 # line along the top right edge
-    corner = top.intersect(right, plane2=back)    # point [10, 10, 10]
+    corner = back.intersect(edge)                 # point [10, 10, 10]
+    same   = top.intersect(right, plane2=back)    # the same point
 
     # a cylinder along the edge
     rod = cylinder(r=1, h=12, center=True).multmatrix(edge.z_along_x())
 
     # plane through the world origin and the edge
-    cut = Frame().combine(line=edge)
+    cut = Frame().combine(edge)
     ```
 
 ---
@@ -176,7 +210,8 @@ corners where they lie in space. See [hull](booleans.md#hull).
 **Example: stellated octahedron**
 
 Each spike sits on a face of an octahedron. Its tip is where the planes of
-the three neighboring faces meet.
+the three neighboring faces meet: the line where two of them meet, cut with
+the third.
 
 === "Python"
 
@@ -190,8 +225,7 @@ the three neighboring faces meet.
     spikes = []
     for f in faces:
         a, b, c = faces.neighbors(f)
-        apex = a["matrix"].intersect(b, plane2=c)
-        spikes.append(hull(f, apex))
+        spikes.append(hull(f, a.intersect(b.intersect(c))))
 
     union(octa, *spikes).show()
     ```

@@ -564,6 +564,10 @@ PyObject *python_edges_core(PyObject *obj)
         mult->children.push_back(edge);
 
         PyObject *pyth_edge = PyOpenSCADObjectFromNode(type, mult);
+        // marks the object as an edge (a line) for the Frame methods
+        PyObject *pyid = PyLong_FromLong(ind);
+        PyDict_SetItemString(((PyOpenSCADObject *)pyth_edge)->dict, "edge_id", pyid);
+        Py_DECREF(pyid);
         PyList_SetItem(pyth_edges, ind++, pyth_edge);
       }
     }

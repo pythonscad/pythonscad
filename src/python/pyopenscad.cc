@@ -60,6 +60,7 @@
 #include "pyopenscad.h"
 #include "pymodulecleanup.h"
 #include "pydata.h"
+#include "pyconversion.h"
 #include "python_runtime.h"
 #include "core/CsgOpNode.h"
 #include "Value.h"
@@ -2004,6 +2005,11 @@ PyObject *python__getattro__(PyObject *obj, PyObject *key)
   }
   PyObject *result = python__getitem__(obj, key);
   if (result == Py_None || result == nullptr) result = PyObject_GenericGetAttr(obj, key);
+  if (result == nullptr && PyErr_ExceptionMatches(PyExc_AttributeError)) {
+    // faces/edges: Frame methods such as face.intersect(...)
+    PyObject *delegated = python_frame_attr(obj, key);
+    if (delegated != nullptr) return delegated;
+  }
   return result;
 }
 

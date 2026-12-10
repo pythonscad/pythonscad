@@ -248,6 +248,42 @@ PyObject *python_wrap_list_as(PyObject *list, const char *classname)
   return wrapped;
 }
 
+// Frame methods on faces and edges: an attribute of these names that is not
+// found on the object is looked up on its Frame (pythonscad._frame._frame_attr),
+// so face.intersect(...) works like face["matrix"].intersect(...).
+// Returns nullptr and leaves the pending AttributeError untouched otherwise.
+PyObject *python_frame_attr(PyObject *obj, PyObject *key)
+{
+  static const char *const names[] = {"intersect", "combine",     "normal",    "height",
+                                      "is_facing", "is_parallel", "z_along_x", "kind"};
+  bool known = false;
+  for (const char *name : names)
+    if (PyUnicode_Check(key) && PyUnicode_CompareWithASCIIString(key, name) == 0) known = true;
+  if (!known) return nullptr;
+
+  PyObject *etype, *evalue, *etb;
+  PyErr_Fetch(&etype, &evalue, &etb);
+  PyObject *result = nullptr;
+  PyObject *mod = PyImport_ImportModule("pythonscad._frame");
+  if (mod != nullptr) {
+    PyObject *fn = PyObject_GetAttrString(mod, "_frame_attr");
+    Py_DECREF(mod);
+    if (fn != nullptr) {
+      result = PyObject_CallFunctionObjArgs(fn, obj, key, NULL);
+      Py_DECREF(fn);
+    }
+  }
+  if (result != nullptr) {
+    Py_XDECREF(etype);
+    Py_XDECREF(evalue);
+    Py_XDECREF(etb);
+    return result;
+  }
+  PyErr_Clear();
+  PyErr_Restore(etype, evalue, etb);
+  return nullptr;
+}
+
 PyObject *python_frommatrix(const Matrix4d& mat)
 {
   PyObject *pyo = PyList_New(4);

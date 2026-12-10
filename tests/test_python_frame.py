@@ -217,6 +217,100 @@ class CombineTests(VecAssert):
             point([0, 0, 0]).combine(point=fm.Frame(), line=fm.Frame())
 
 
+class KindTests(VecAssert):
+    top = frame(X, Y, Z, [0, 0, 10])
+    side = frame(Y, Z, X, [5, 0, 0])
+    front = frame(Z, X, Y, [0, 3, 0])
+
+    def test_kind_default_and_validation(self):
+        self.assertIsNone(fm.Frame().kind)
+        self.assertEqual(fm.Frame(kind="line").kind, "line")
+        self.assertEqual(fm.Frame(fm.Frame(kind="point")).kind, "point")  # copy keeps kind
+        with self.assertRaises(ValueError):
+            fm.Frame(kind="circle")
+
+    def test_results_have_kind(self):
+        line = self.top.intersect(self.side)
+        self.assertEqual(line.kind, "line")
+        self.assertEqual(self.front.intersect(line).kind, "point")
+        self.assertEqual(self.top.intersect(self.side, plane2=self.front).kind, "point")
+        p, q, r = point([0, 0, 0]), point([1, 0, 0]), point([0, 1, 0])
+        self.assertEqual(p.combine(q).kind, "line")
+        self.assertEqual(p.combine(q, point2=r).kind, "plane")
+        self.assertEqual(point([0, 5, 0]).combine(line).kind, "plane")
+
+    def test_nested_intersect(self):
+        # a ∩ (b ∩ c): the inner result is a line, so the outer one is a point
+        p = self.top.intersect(self.side.intersect(self.front))
+        self.assertEqual(p.kind, "point")
+        self.assertVec(p.origin, [5, 3, 10])
+
+    def test_chained_intersect(self):
+        # (a ∩ b) ∩ c: line ∩ plane
+        p = self.top.intersect(self.side).intersect(self.front)
+        self.assertEqual(p.kind, "point")
+        self.assertVec(p.origin, [5, 3, 10])
+        self.assertVec(p.normal, Y)  # axes from the plane
+
+    def test_combine_positional(self):
+        line = point([0, 0, 0]).combine(point([2, 0, 0]))
+        self.assertVec(line.x, X)
+        a = point([3, 0, 4]).combine(line)
+        b = line.combine(point([3, 0, 4]))
+        self.assertVec(a.origin, [3, 0, 0])
+        self.assertEqual(a, b)
+
+    def test_keyword_overrides_kind(self):
+        # an untagged frame used as line via keyword
+        p = self.top.intersect(line=frame(Z, X, Y, [2, 3, 0]))
+        self.assertVec(p.origin, [2, 3, 10])
+
+    def test_invalid_combinations(self):
+        line = self.top.intersect(self.side)
+        corner = self.top.intersect(self.side, plane2=self.front)
+        with self.assertRaises(TypeError):
+            line.intersect(line)
+        with self.assertRaises(TypeError):
+            corner.intersect(self.top)
+        with self.assertRaises(TypeError):
+            self.top.intersect(line, plane2=self.front)
+        with self.assertRaises(TypeError):
+            fm.Frame(kind="plane").combine(point([1, 0, 0]))
+        with self.assertRaises(TypeError):
+            self.top.intersect(self.side, plane=self.front)
+
+
+class FaceEdgeTests(VecAssert):
+    class Obj(FakeObj):
+        def __init__(self, mat, **entries):
+            super().__init__("obj", mat)
+            self.d = entries
+
+        def __getitem__(self, key):
+            return self.d[key] if key in self.d else super().__getitem__(key)
+
+    def test_faces_are_planes_edges_are_lines(self):
+        face = self.Obj(frame(X, Y, Z, [0, 0, 10]), face_id=0, neighbors=[])
+        edge = self.Obj(frame(Z, X, Y, [2, 3, 0]), edge_id=0)
+        self.assertEqual(fm._as_frame(face).kind, "plane")
+        self.assertEqual(fm._as_frame(edge).kind, "line")
+        self.assertIsNone(fm._as_frame(FakeObj("x", fm.Frame())).kind)
+        p = fm._as_frame(face).intersect(edge)
+        self.assertVec(p.origin, [2, 3, 10])
+
+    def test_frame_attr_delegation(self):
+        face = self.Obj(frame(X, Y, Z, [0, 0, 10]), face_id=0, neighbors=[])
+        self.assertVec(fm._frame_attr(face, "normal"), Z)
+        self.assertEqual(fm._frame_attr(face, "kind"), "plane")
+        side = self.Obj(frame(Y, Z, X, [5, 0, 0]), face_id=1, neighbors=[])
+        line = fm._frame_attr(face, "intersect")(side)
+        self.assertEqual(line.kind, "line")
+        with self.assertRaises(AttributeError):
+            fm._frame_attr(face, "origin")  # not delegated
+        with self.assertRaises(AttributeError):
+            fm._frame_attr(FakeObj("cube", None), "normal")  # no matrix
+
+
 class FrameListTests(unittest.TestCase):
     def test_facing(self):
         up = step_faces().facing(Z)

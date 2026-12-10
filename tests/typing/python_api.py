@@ -39,3 +39,7 @@ if faces is not None:
     spike: Openscad = hull(top, corner)
     cloud: Openscad = hull([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1])
     framed: Openscad = hull(cube(1), [corner, line])
+    nested: Frame = top.intersect(faces[1].intersect(faces[2]))
+    chained: Frame = top.intersect(faces[1]).intersect(faces[2])
+    through: Frame = corner.combine(line)
+    face_kind = top.kind
