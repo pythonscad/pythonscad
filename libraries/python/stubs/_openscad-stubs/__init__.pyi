@@ -447,8 +447,19 @@ class PyOpenSCAD:
         sel: Optional[PyOpenSCADs] = None,
         fn: Optional[float] = None,
         minang: float = 30,
+        selmode: Literal["edges", "corners"] = "edges",
     ) -> Self:
-        """Round edges of a solid."""
+        """Round edges of a solid.
+
+        Args:
+            r: Fillet radius.
+            sel: Optional mask solid selecting the edges to round.
+            fn: Number of segments of the fillet arc.
+            minang: Edges with a smaller kink angle (degrees) are not rounded.
+            selmode: "edges" (default): an edge is rounded when sel covers its
+                midpoint. "corners": an edge is rounded when sel covers both
+                of its corners.
+        """
         ...
 
     def align(
@@ -1533,8 +1544,19 @@ def fillet(
     sel: Optional[PyOpenSCADs] = None,
     fn: Optional[float] = None,
     minang: float = 30,
+    selmode: Literal["edges", "corners"] = "edges",
 ) -> PyOpenSCAD:
-    """Round edges of a solid."""
+    """Round edges of a solid.
+
+    Args:
+        r: Fillet radius.
+        sel: Optional mask solid selecting the edges to round.
+        fn: Number of segments of the fillet arc.
+        minang: Edges with a smaller kink angle (degrees) are not rounded.
+        selmode: "edges" (default): an edge is rounded when sel covers its
+            midpoint. "corners": an edge is rounded when sel covers both
+            of its corners.
+    """
     ...
 
 def group(obj: PyOpenSCAD) -> PyOpenSCAD:

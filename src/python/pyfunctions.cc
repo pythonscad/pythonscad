@@ -923,8 +923,10 @@ PyMethodDef PyOpenSCADFunctions[] = {
   {"fillet", (PyCFunction)python_fillet, METH_VARARGS | METH_KEYWORDS,
    "Round edges of a solid.\n"
    "fillet(obj, r=radius)\n"
-   "fillet(obj, r=radius, sel=[...])\n"
-   "fillet(obj, r=radius, fn=32, minang=5)"},
+   "fillet(obj, r=radius, sel=mask)\n"
+   "fillet(obj, r=radius, fn=32, minang=5)\n"
+   "selmode=\"edges\" (default): an edge is rounded when mask covers its midpoint.\n"
+   "selmode=\"corners\": an edge is rounded when mask covers both of its corners."},
 
   {"group", (PyCFunction)python_group, METH_VARARGS | METH_KEYWORDS,
    "Group object(s) without a boolean operation.\n"

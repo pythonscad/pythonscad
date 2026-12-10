@@ -321,7 +321,8 @@ PyObject *python_offset_core(PyObject *obj, double r, double delta, PyObject *ch
 PyObject *python_oversample_core(PyObject *obj, int n, PyObject *round);
 PyObject *python_debug_core(PyObject *obj, PyObject *faces);
 PyObject *python_repair_core(PyObject *obj, PyObject *color);
-PyObject *python_fillet_core(PyObject *obj, double r, int fn, PyObject *sel, double minang);
+PyObject *python_fillet_core(PyObject *obj, double r, int fn, PyObject *sel, double minang,
+                             const char *selmode = nullptr);
 
 #if defined(ENABLE_EXPERIMENTAL) && defined(ENABLE_CGAL)
 PyObject *python_roof_core(PyObject *obj, const char *method, int convexity, double fn, double fa,
