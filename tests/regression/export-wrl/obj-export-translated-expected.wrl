@@ -4,7 +4,7 @@ Shape {
 
 appearance Appearance { material Material {
 ambientIntensity 0.3
-diffuseColor 0.97647 0.843137 0.172549
+diffuseColor 0.976471 0.843137 0.172549
 specularColor 0.2 0.2 0.2
 shininess 0.3
 } }
