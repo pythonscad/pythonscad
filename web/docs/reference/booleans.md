@@ -136,14 +136,14 @@ Keep only the volume that is common to all input objects.
 
 ## hull
 
-Create the convex hull of multiple objects. The result is the smallest convex solid that contains all input objects.
+Create the convex hull of objects and points. The result is the smallest convex solid that contains all inputs.
 
 **Syntax:**
 
 === "Python"
 
     ```python
-    hull(obj1, obj2, ...)
+    hull(obj1, obj2, ..., point1, point2, ...)
     obj1 ^ obj2
     ```
 
@@ -151,7 +151,16 @@ Create the convex hull of multiple objects. The result is the smallest convex so
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `obj1, obj2, ...` | solids | Objects to hull |
+| `obj1, obj2, ...` | solids or lists of solids | Objects to hull |
+| `point1, point2, ...` | `[x, y, z]`, [Frame](frames.md#frame), or lists of them | Points to include; a Frame contributes its origin |
+
+Arguments can be mixed in any order.
+
+**2D and 3D:** The hull is computed in 3D when points are given, when a 2D
+object is placed in 3D (such as a face from [faces](properties.md#faces)),
+or when 2D and 3D objects are mixed. 2D objects then contribute their
+corners where they lie in space. Only 2D objects in the XY plane, without
+points, give a 2D hull as before. 1D objects are ignored with a warning.
 
 **Examples:**
 
@@ -164,7 +173,20 @@ Create the convex hull of multiple objects. The result is the smallest convex so
 
     # Operator form
     (cube(3) ^ sphere(2).right(10)).show()
+
+    # Points only: a tetrahedron
+    hull([0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]).show()
+
+    # A pyramid on a square
+    hull(square(10, center=True), [0, 0, 8]).show()
+
+    # A spike on the top face of a cube
+    c = cube(10)
+    top = c.faces().facing([0, 0, 1])[0]
+    (c | hull(top, [5, 5, 18])).show()
     ```
+
+See [Frames and Construction](frames.md) for constructing points from faces.
 
 **OpenSCAD reference:** [hull](https://en.wikibooks.org/wiki/OpenSCAD_User_Manual/Transformations#hull)
 

@@ -35,6 +35,9 @@
 #include "pyfunctions.h"
 #include "glview/ColorMap.h"
 #include "glview/RenderSettings.h"
+#include <cmath>
+#include <map>
+#include <set>
 
 PyObject *python_mesh_core(PyObject *obj, bool tessellate, bool color)
 {
@@ -562,11 +565,15 @@ PyObject *python_edges_core(PyObject *obj)
         mult->children.push_back(edge);
 
         PyObject *pyth_edge = PyOpenSCADObjectFromNode(type, mult);
+        // marks the object as an edge (a line) for the Frame methods
+        PyObject *pyid = PyLong_FromLong(ind);
+        PyDict_SetItemString(((PyOpenSCADObject *)pyth_edge)->dict, "edge_id", pyid);
+        Py_DECREF(pyid);
         PyList_SetItem(pyth_edges, ind++, pyth_edge);
       }
     }
   }
-  return pyth_edges;
+  return python_wrap_list_as(pyth_edges, "FrameList");
 }
 
 PyObject *python_edges(PyObject *self, PyObject *args, PyObject *kwargs)
@@ -619,6 +626,29 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
     for (size_t i = 0; i < face_parents.size(); i++)
       if (face_parents[i] == -1) resultlen++;
 
+    // Face ids (position in the result) and neighbors: faces sharing an edge,
+    // i.e. a pair of vertex indices. Hole outlines count for their parent face.
+    std::vector<int> face_id(inds.size(), -1);
+    int nextid = 0;
+    for (size_t j = 0; j < inds.size(); j++)
+      if (face_parents[j] == -1 && inds[j].size() >= 3) face_id[j] = nextid++;
+    std::map<std::pair<int, int>, std::vector<int>> edge_faces;
+    for (size_t j = 0; j < inds.size(); j++) {
+      const int owner = face_parents[j] == -1 ? face_id[j] : face_id[face_parents[j]];
+      if (owner < 0) continue;
+      const auto& loop = inds[j];
+      for (size_t i = 0; i < loop.size(); i++) {
+        const int a = loop[i], b = loop[(i + 1) % loop.size()];
+        edge_faces[{std::min(a, b), std::max(a, b)}].push_back(owner);
+      }
+    }
+    std::vector<std::set<int>> face_neighbors(nextid);
+    for (const auto& [edge, owners] : edge_faces) {
+      for (int f1 : owners)
+        for (int f2 : owners)
+          if (f1 != f2) face_neighbors[f1].insert(f2);
+    }
+
     PyObject *pyth_faces = PyList_New(resultlen);
 
     for (size_t j = 0; j < inds.size(); j++) {
@@ -637,7 +667,52 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
       }
       Vector3d pt =
         Vector3d((ptmin[0] + ptmax[0]) / 2.0, (ptmin[1] + ptmax[1]) / 2.0, (ptmin[2] + ptmax[2]) / 2.0);
-      Vector3d xdir = (ps->vertices[face[1]] - ps->vertices[face[0]]).normalized();
+      // The bounding box center is only on the face plane for axis-aligned
+      // faces. Project it onto the plane, otherwise the face (whose local z
+      // is dropped below) and its frame are offset along the normal.
+      pt -= zdir * zdir.dot(pt - ps->vertices[face[0]]);
+      // Use the area centroid of the face (holes subtracted) as origin. It is
+      // on the plane and does not depend on how the face lies in space.
+      // The projected bounding box center stays as fallback for degenerate faces.
+      {
+        const Vector3d& base = ps->vertices[face[0]];
+        auto loop_moments = [&](const IndexedFace& loop, double& area, Vector3d& moment) {
+          area = 0;
+          moment = Vector3d(0, 0, 0);
+          // fan from `base` over all edges, so it also works for hole loops
+          for (size_t i = 0; i < loop.size(); i++) {
+            const Vector3d& p1 = ps->vertices[loop[i]];
+            const Vector3d& p2 = ps->vertices[loop[(i + 1) % loop.size()]];
+            const double a = 0.5 * zdir.dot((p1 - base).cross(p2 - base));
+            area += a;
+            moment += a * (base + p1 + p2) / 3.0;
+          }
+        };
+        double area, outer_area;
+        Vector3d moment, outer_moment;
+        loop_moments(face, outer_area, outer_moment);
+        area = outer_area;
+        moment = outer_moment;
+        for (size_t k = 0; k < inds.size(); k++) {
+          if (face_parents[k] != (int)j) continue;
+          double hole_area;
+          Vector3d hole_moment;
+          loop_moments(inds[k], hole_area, hole_moment);
+          // holes must subtract, whatever their winding
+          if ((hole_area > 0) == (outer_area > 0)) {
+            hole_area = -hole_area;
+            hole_moment = -hole_moment;
+          }
+          area += hole_area;
+          moment += hole_moment;
+        }
+        if (std::abs(area) > 1e-12) {
+          const Vector3d centroid = moment / area;
+          pt = centroid - zdir * zdir.dot(centroid - base);
+        }
+      }
+      Vector3d xdir = ps->vertices[face[1]] - ps->vertices[face[0]];
+      xdir = (xdir - zdir * zdir.dot(xdir)).normalized();  // keep the frame orthonormal
       Vector3d ydir = zdir.cross(xdir);
 
       Matrix4d mat;
@@ -716,10 +791,25 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
         mult->children.push_back(poly);
 
         PyObject *pyth_face = PyOpenSCADObjectFromNode(type, mult);
+        // plain ints, so they are carried along unchanged by transformations
+        PyObject *facedict = ((PyOpenSCADObject *)pyth_face)->dict;
+        PyObject *pyid = PyLong_FromLong(face_id[j]);
+        PyDict_SetItemString(facedict, "face_id", pyid);
+        Py_DECREF(pyid);
+        PyObject *pyneighbors = PyList_New(0);
+        for (int nb : face_neighbors[face_id[j]]) {
+          PyObject *pynb = PyLong_FromLong(nb);
+          PyList_Append(pyneighbors, pynb);
+          Py_DECREF(pynb);
+        }
+        PyDict_SetItemString(facedict, "neighbors", pyneighbors);
+        Py_DECREF(pyneighbors);
         PyList_SetItem(pyth_faces, resultiter++, pyth_face);
       }
     }
-    return pyth_faces;
+    // drop slots of skipped degenerate faces, they must not stay NULL
+    if (resultiter < resultlen) PyList_SetSlice(pyth_faces, resultiter, resultlen, nullptr);
+    return python_wrap_list_as(pyth_faces, "FrameList");
   }
   Py_RETURN_NONE;
 }

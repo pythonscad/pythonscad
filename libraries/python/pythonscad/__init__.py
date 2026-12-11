@@ -38,6 +38,10 @@ from ._vectors import (  # noqa: F401
     Vector2,
     Vector3,
 )
+from ._frame import (  # noqa: F401
+    Frame,
+    FrameList,
+)
 
 # Convention: any module-level import that is NOT meant to be part of
 # the public `pythonscad` API must be aliased with a leading underscore

@@ -176,9 +176,9 @@
       <div>Keep only the overlapping volume; optionally fillet with r</div>
       <div><code>intersection(cube(10), sphere(7)).show()</code></div>
 
-      <div class="func"><code><a href="../reference/booleans/#hull">hull</a>(obj1, obj2, ...)</code></div>
-      <div>Create the convex hull of objects</div>
-      <div><code>hull(cube(3), sphere(2).right(10)).show()</code></div>
+      <div class="func"><code><a href="../reference/booleans/#hull">hull</a>(obj1, obj2, ..., point, ...)</code></div>
+      <div>Create the convex hull of objects and points ([x, y, z] or Frame)</div>
+      <div><code>hull(square(10, center=True), [0, 0, 8]).show()</code></div>
 
       <div class="func"><code><a href="../reference/booleans/#fill">fill</a>(obj1, obj2, ...)</code></div>
       <div>Fill concavities in a 2D shape</div>
@@ -283,11 +283,11 @@
       <div><code>pts, tris = cube(10).mesh()</code></div>
 
       <div class="func"><code><a href="../reference/properties/#faces">obj.faces</a>(triangulate)</code></div>
-      <div>Get a list of face solids with orientation matrices</div>
-      <div><code>for f in sphere(5).faces(): f.show()</code></div>
+      <div>Get a FrameList of face solids with orientation frames</div>
+      <div><code>top = cube(10).faces().facing([0, 0, 1]).max_along([0, 0, 1])</code></div>
 
       <div class="func"><code><a href="../reference/properties/#edges">obj.edges</a>()</code></div>
-      <div>Get a list of edge solids from a face</div>
+      <div>Get a FrameList of edge solids from a face or 2D object</div>
       <div><code>edges = square(10).edges()</code></div>
 
       <div class="func"><code><a href="../reference/properties/#inside">obj.inside</a>(point)</code></div>
@@ -552,6 +552,32 @@
       <div class="func"><code><a href="../reference/align/#align">obj.align</a>(refmat, objmat, flip)</code></div>
       <div>Align object to a handle on another object</div>
       <div><code>cyl.align(c.right_center, cyl.origin).show()</code></div>
+  </div>
+</div>
+
+## Frames and Construction
+
+<div class="cheatsheet-section">
+  <div class="cheatsheet-grid">
+      <div class="func"><code><a href="../reference/frames/#framelist">FrameList</a>.facing(d) / parallel(d)</code></div>
+      <div>Select faces by normal, edges by direction</div>
+      <div><code>up = cube(10).faces().facing([0, 0, 1])</code></div>
+
+      <div class="func"><code><a href="../reference/frames/#framelist">FrameList</a>.max_along(d) / sort_along(d) / where(pred)</code></div>
+      <div>Pick or sort by position, filter by predicate</div>
+      <div><code>top = faces.facing([0, 0, 1]).max_along([0, 0, 1])</code></div>
+
+      <div class="func"><code><a href="../reference/frames/#framelist">FrameList</a>.neighbors(face)</code></div>
+      <div>Faces sharing an edge with a face</div>
+      <div><code>a, b, c = faces.neighbors(f)</code></div>
+
+      <div class="func"><code><a href="../reference/frames/#construction-intersect-and-combine">a.intersect</a>(b, plane2=)</code></div>
+      <div>Plane ∩ plane = line, plane ∩ line = point, three planes = point</div>
+      <div><code>apex = a.intersect(b.intersect(c))</code></div>
+
+      <div class="func"><code><a href="../reference/frames/#construction-intersect-and-combine">p.combine</a>(q, point2=)</code></div>
+      <div>Point + point = line, point + line = plane, three points = plane</div>
+      <div><code>plane = p.combine(edge)</code></div>
   </div>
 </div>
 

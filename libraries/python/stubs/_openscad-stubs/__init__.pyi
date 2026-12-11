@@ -7,6 +7,8 @@ if TYPE_CHECKING:
     import numpy as np
     import numpy.typing as npt
 
+from pythonscad._frame import Frame, FrameList, Kind
+
 PyOpenSCADs = Union["PyOpenSCAD", list["PyOpenSCAD"]]
 """Type for functions that accept either a single OpenSCAD object or a list of objects."""
 
@@ -634,16 +636,65 @@ class PyOpenSCAD:
         """Return a bounding-box shape for this object."""
         ...
 
-    def faces(self, triangulate: Optional[bool] = None) -> Optional[list]:
-        """Return face index lists for this object."""
+    def faces(self, triangulate: Optional[bool] = None) -> Optional[FrameList["PyOpenSCAD"]]:
+        """Return the faces of this object as a :class:`FrameList` of
+        ``polygon().multmatrix()`` objects. Each face's ``["matrix"]`` is a
+        :class:`Frame` whose origin is the area centroid of the face and whose
+        local Z axis is the face normal. ``["face_id"]``
+        is the face's position in the list and ``["neighbors"]`` the ids of
+        the faces sharing an edge with it (see ``FrameList.neighbors``)."""
         ...
 
     def children(self) -> tuple["PyOpenSCAD", ...]:
         """Return direct child solids as a tuple."""
         ...
 
-    def edges(self) -> Optional[list["PyOpenSCAD"]]:
-        """Return 1D edge objects for 2D outline geometry."""
+    def edges(self) -> Optional[FrameList["PyOpenSCAD"]]:
+        """Return the edges of 2D outline geometry as a :class:`FrameList` of
+        ``edge().multmatrix()`` objects. Each edge's ``["matrix"]`` is a
+        :class:`Frame` whose local X axis runs along the edge; ``["edge_id"]``
+        marks it as an edge (a line)."""
+        ...
+
+    # --- Frame members of faces and edges ---------------------------------
+    # Faces from faces() and edges from edges() forward these to their
+    # Frame (obj["matrix"]); a face is read as a plane, an edge as a line.
+    # Other objects raise AttributeError.
+
+    def intersect(
+        self, other: Any = None, *, plane: Any = None, line: Any = None, plane2: Any = None
+    ) -> Frame:
+        """Faces/edges only: see :meth:`Frame.intersect`."""
+        ...
+
+    def combine(self, other: Any = None, *, point: Any = None, line: Any = None, point2: Any = None) -> Frame:
+        """Faces/edges only: see :meth:`Frame.combine`."""
+        ...
+
+    @property
+    def normal(self) -> list[float]:
+        """Faces/edges only: normal (local Z axis) of the frame."""
+        ...
+
+    @property
+    def kind(self) -> Optional[Kind]:
+        """Faces/edges only: "plane" for faces, "line" for edges."""
+        ...
+
+    def height(self, d: Vector3) -> float:
+        """Faces/edges only: position of the frame origin along ``d``."""
+        ...
+
+    def is_facing(self, d: Vector3, tol_deg: float = 1.0) -> bool:
+        """Faces/edges only: see :meth:`Frame.is_facing`."""
+        ...
+
+    def is_parallel(self, d: Vector3, tol_deg: float = 1.0) -> bool:
+        """Faces/edges only: see :meth:`Frame.is_parallel`."""
+        ...
+
+    def z_along_x(self) -> Frame:
+        """Faces/edges only: see :meth:`Frame.z_along_x`."""
         ...
 
     def clone(self, obj: PyOpenSCADs) -> None:
@@ -668,6 +719,14 @@ class PyOpenSCAD:
 
     def __getattr__(self, name: str) -> Any: ...
     def __setattr__(self, name: str, value: Any) -> None: ...
+    @overload
+    def __getitem__(self, name: Literal["matrix"]) -> Frame: ...
+    @overload
+    def __getitem__(self, name: Literal["face_id"]) -> int: ...
+    @overload
+    def __getitem__(self, name: Literal["neighbors"]) -> list[int]: ...
+    @overload
+    def __getitem__(self, name: Literal["edge_id"]) -> int: ...
     @overload
     def __getitem__(self, name: str) -> Any: ...
     @overload
@@ -1227,11 +1286,18 @@ def intersection(*objects: PyOpenSCADs) -> PyOpenSCAD:
     """
     ...
 
-def hull(*objects: PyOpenSCADs) -> PyOpenSCAD:
-    """Create a convex hull of multiple objects.
+def hull(*objects: Union[PyOpenSCADs, Frame, Vector3, Sequence[Union[Frame, Vector3]]]) -> PyOpenSCAD:
+    """Create a convex hull of objects and points.
 
     Args:
-        *objects: Variable number of OpenSCAD objects or lists of objects.
+        *objects: OpenSCAD objects, lists of objects, and points. A point is
+            an ``[x, y, z]`` vector or a :class:`Frame` (its origin); lists
+            of points are accepted too.
+
+    The hull is computed in 3D when points are given, when a 2D object is
+    placed in 3D (such as a face from ``faces()``), or when 2D and 3D
+    objects are mixed; 2D objects then contribute their corners. Only 2D
+    objects in the XY plane give a 2D hull.
 
     Returns:
         A new object. The original object is unaffected.
@@ -1948,16 +2014,16 @@ def position(obj: PyOpenSCADs) -> Optional[Union[Vector2, Vector3]]:
     """Get the minimum corner of an object's bounding box."""
     ...
 
-def faces(obj: PyOpenSCADs, triangulate: Optional[bool] = None) -> Optional[list]:
-    """Export a list of faces from an object."""
+def faces(obj: PyOpenSCADs, triangulate: Optional[bool] = None) -> Optional[FrameList[PyOpenSCAD]]:
+    """Return the faces of ``obj`` as a :class:`FrameList` (see ``PyOpenSCAD.faces``)."""
     ...
 
 def children(obj: PyOpenSCADs) -> tuple[PyOpenSCAD, ...]:
     """Return direct child solids of ``obj`` as a tuple."""
     ...
 
-def edges(obj: PyOpenSCADs) -> Optional[list[PyOpenSCAD]]:
-    """Export 1D edge objects from 2D outline geometry."""
+def edges(obj: PyOpenSCADs) -> Optional[FrameList[PyOpenSCAD]]:
+    """Return the edges of 2D ``obj`` as a :class:`FrameList` (see ``PyOpenSCAD.edges``)."""
     ...
 
 def explode(obj: PyOpenSCADs, v: Sequence[Union[float, Sequence[float]]]) -> PyOpenSCAD:
