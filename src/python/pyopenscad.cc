@@ -60,6 +60,7 @@
 #include "pyopenscad.h"
 #include "pymodulecleanup.h"
 #include "pydata.h"
+#include "src/geometry/GeometryUtils.h"
 #include "pyconversion.h"
 #include "python_runtime.h"
 #include "core/CsgOpNode.h"
