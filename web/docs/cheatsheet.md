@@ -287,7 +287,7 @@
       <div><code>top = cube(10).faces().facing([0, 0, 1]).max_along([0, 0, 1])</code></div>
 
       <div class="func"><code><a href="../reference/properties/#edges">obj.edges</a>()</code></div>
-      <div>Get a FrameList of edge solids from a face or 2D object</div>
+      <div>Get a FrameList of edge solids from a 3D object, face or 2D object</div>
       <div><code>edges = square(10).edges()</code></div>
 
       <div class="func"><code><a href="../reference/properties/#inside">obj.inside</a>(point)</code></div>

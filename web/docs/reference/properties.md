@@ -193,7 +193,7 @@ Faces offer the [Frame members](frames.md#frame-members-on-faces-and-edges) `int
 
 ## edges
 
-Get a list of edge solids from a face or 2D object. Currently not available for 3D objects.
+Get a list of edge solids from a 3D object, a face or a 2D object.
 
 **Syntax:**
 
@@ -204,7 +204,12 @@ Get a list of edge solids from a face or 2D object. Currently not available for 
     edges(obj)
     ```
 
-**Returns:** A [FrameList](frames.md#framelist) of 1D edge solids (`edge().multmatrix()`). Each edge's `e["matrix"]` is a [Frame](frames.md#frame) whose local X axis runs along the edge and whose local Z axis is the normal of the outline. `e["edge_id"]` marks it as an edge, so it is read as a line in [construction](frames.md#construction-intersect-and-combine).
+**Returns:** A [FrameList](frames.md#framelist) of 1D edge solids (`edge(len, center=True).multmatrix()`). Each edge's `e["matrix"]` is a [Frame](frames.md#frame) with its origin at the center of the edge and its local X axis along the edge. `e["edge_id"]` marks it as an edge, so it is read as a line in [construction](frames.md#construction-intersect-and-combine).
+
+- **2D objects and faces:** the edges of the outlines; local Z is the normal of the outline.
+- **3D objects:** the edges between two faces as [faces](#faces) reports them; edges inside a merged flat face are not included. Local Z points outward, halfway between the normals of the two faces, and local Y = Z × X. Each edge also has:
+    - `e["face_ids"]`: the ids of the adjacent faces, matching `f["face_id"]` of `faces()`
+    - `e["angle"]`: the angle between the two face normals in degrees (0 = flat, 90 = cube edge)
 
 **Examples:**
 
@@ -219,6 +224,13 @@ Get a list of edge solids from a face or 2D object. Currently not available for 
 
     # Edges along X
     print(len(edge_list.parallel([1, 0, 0])))   # 2
+
+    # 3D: the four vertical edges of a cube
+    vertical = cube(10).edges().parallel([0, 0, 1])
+    print(len(vertical))                         # 4
+
+    # sharp edges only, e.g. on a faceted object
+    sharp = sphere(10, style="octa", fn=4).edges().where(lambda e: e["angle"] > 60)
     ```
 
 ---

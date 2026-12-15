@@ -650,10 +650,13 @@ class PyOpenSCAD:
         ...
 
     def edges(self) -> Optional[FrameList["PyOpenSCAD"]]:
-        """Return the edges of 2D outline geometry as a :class:`FrameList` of
-        ``edge().multmatrix()`` objects. Each edge's ``["matrix"]`` is a
-        :class:`Frame` whose local X axis runs along the edge; ``["edge_id"]``
-        marks it as an edge (a line)."""
+        """Return the edges of a 3D object, a face or 2D outline geometry as a
+        :class:`FrameList` of ``edge().multmatrix()`` objects. Each edge's
+        ``["matrix"]`` is a :class:`Frame` with its origin at the edge center
+        and its local X axis along the edge; ``["edge_id"]`` marks it as an
+        edge (a line). For 3D objects ``["face_ids"]`` holds the ids of the two
+        adjacent faces (as in ``faces()``) and ``["angle"]`` the angle between
+        their normals in degrees."""
         ...
 
     # --- Frame members of faces and edges ---------------------------------
@@ -727,6 +730,10 @@ class PyOpenSCAD:
     def __getitem__(self, name: Literal["neighbors"]) -> list[int]: ...
     @overload
     def __getitem__(self, name: Literal["edge_id"]) -> int: ...
+    @overload
+    def __getitem__(self, name: Literal["face_ids"]) -> list[int]: ...
+    @overload
+    def __getitem__(self, name: Literal["angle"]) -> float: ...
     @overload
     def __getitem__(self, name: str) -> Any: ...
     @overload
@@ -2023,7 +2030,7 @@ def children(obj: PyOpenSCADs) -> tuple[PyOpenSCAD, ...]:
     ...
 
 def edges(obj: PyOpenSCADs) -> Optional[FrameList[PyOpenSCAD]]:
-    """Return the edges of 2D ``obj`` as a :class:`FrameList` (see ``PyOpenSCAD.edges``)."""
+    """Return the edges of ``obj`` (3D or 2D) as a :class:`FrameList` (see ``PyOpenSCAD.edges``)."""
     ...
 
 def explode(obj: PyOpenSCADs, v: Sequence[Union[float, Sequence[float]]]) -> PyOpenSCAD:

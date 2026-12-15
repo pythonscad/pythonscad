@@ -35,6 +35,7 @@
 #include "pyfunctions.h"
 #include "glview/ColorMap.h"
 #include "glview/RenderSettings.h"
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
@@ -511,6 +512,135 @@ PyObject *python_oo_separate(PyObject *obj, PyObject *args, PyObject *kwargs)
   return python_separate_core(obj);
 }
 
+// Faces of a PolySet as faces() reports them: coplanar triangles merged (or
+// tessellated), with ids for the result list and the faces owning each edge.
+// Shared by faces() and edges(), so face ids agree between both.
+struct MergedFaces {
+  std::shared_ptr<const PolySet> ps;
+  PolygonIndices inds;            // outer loops and holes
+  std::vector<int> face_parents;  // -1 for outer loops, else index of the parent loop
+  std::vector<int> face_id;       // result id of each loop's face, -1 if skipped
+  int count = 0;                  // number of faces
+  // undirected edge (vertex index pair) -> owning face ids, one entry per loop edge
+  std::map<std::pair<int, int>, std::vector<int>> edge_faces;
+  // directed edge as it appears in a loop -> owning face id
+  std::map<std::pair<int, int>, int> directed_owner;
+};
+
+static MergedFaces merge_faces(std::shared_ptr<const PolySet> ps, bool tessellate)
+{
+  MergedFaces mf;
+  if (tessellate) {
+    ps = PolySetUtils::tessellate_faces(*ps);
+    mf.inds = ps->indices;
+    mf.face_parents.assign(mf.inds.size(), -1);
+  } else {
+    std::vector<Vector4d> normals, new_normals;
+    normals = calcTriangleNormals(ps->vertices, ps->indices);
+    mf.inds = mergeTriangles(ps->indices, normals, new_normals, mf.face_parents, ps->vertices);
+  }
+  mf.ps = ps;
+  mf.face_id.assign(mf.inds.size(), -1);
+  for (size_t j = 0; j < mf.inds.size(); j++)
+    if (mf.face_parents[j] == -1 && mf.inds[j].size() >= 3) mf.face_id[j] = mf.count++;
+  for (size_t j = 0; j < mf.inds.size(); j++) {
+    const int owner = mf.face_parents[j] == -1 ? mf.face_id[j] : mf.face_id[mf.face_parents[j]];
+    if (owner < 0) continue;
+    const auto& loop = mf.inds[j];
+    for (size_t i = 0; i < loop.size(); i++) {
+      const int a = loop[i], b = loop[(i + 1) % loop.size()];
+      mf.edge_faces[{std::min(a, b), std::max(a, b)}].push_back(owner);
+      mf.directed_owner[{a, b}] = owner;
+    }
+  }
+  return mf;
+}
+
+// Edges of a 3D object: edges between two different faces (as faces()
+// reports them; edges inside a merged face are skipped) and open boundary
+// edges. Frame: origin at the edge center, X along the edge (following the
+// winding of the lower face id), Z between the normals of the adjacent
+// faces (pointing outward), Y = Z x X.
+static PyObject *python_edges_3d(PyTypeObject *type, const std::shared_ptr<const PolySet>& ps_in)
+{
+  const MergedFaces mf = merge_faces(ps_in, false);
+  const auto& vertices = mf.ps->vertices;
+
+  std::vector<Vector3d> face_normal(mf.count, Vector3d(0, 0, 0));
+  for (size_t j = 0; j < mf.inds.size(); j++)
+    if (mf.face_parents[j] == -1 && mf.face_id[j] >= 0)
+      face_normal[mf.face_id[j]] = calcTriangleNormal(vertices, mf.inds[j]).head<3>().normalized();
+
+  PyObject *pyth_edges = PyList_New(0);
+  int ind = 0;
+  for (const auto& [key, owners] : mf.edge_faces) {
+    std::vector<int> faces;  // distinct owners, sorted
+    for (int f : owners)
+      if (std::find(faces.begin(), faces.end(), f) == faces.end()) faces.push_back(f);
+    std::sort(faces.begin(), faces.end());
+    if (faces.size() == 1 && owners.size() > 1) continue;  // inside one merged face
+
+    // direction as in the loop of the lower face id
+    int a = key.first, b = key.second;
+    const auto fwd = mf.directed_owner.find({a, b});
+    if (fwd == mf.directed_owner.end() || fwd->second != faces[0]) std::swap(a, b);
+    const Vector3d p1 = vertices[a], p2 = vertices[b];
+    const double len = (p2 - p1).norm();
+    if (len <= 0) continue;
+
+    const Vector3d xdir = (p2 - p1) / len;
+    const Vector3d& n1 = face_normal[faces[0]];
+    const Vector3d& n2 = faces.size() > 1 ? face_normal[faces[1]] : n1;
+    Vector3d zdir = n1 + n2;
+    if (zdir.norm() < 1e-9) zdir = n1;  // knife edge
+    zdir = (zdir - xdir * xdir.dot(zdir)).normalized();
+    const Vector3d ydir = zdir.cross(xdir);
+    const Vector3d pt = (p1 + p2) / 2.0;
+    const double angle =
+      faces.size() > 1 ? std::acos(std::clamp(n1.dot(n2), -1.0, 1.0)) * (180.0 / 3.14159265358979323846)
+                       : 0.0;
+
+    Matrix4d mat;
+    mat << xdir[0], ydir[0], zdir[0], pt[0], xdir[1], ydir[1], zdir[1], pt[1], xdir[2], ydir[2], zdir[2],
+      pt[2], 0, 0, 0, 1;
+
+    std::shared_ptr<TransformNode> mult;
+    {
+      DECLARE_INSTANCE();
+      auto edge = std::make_shared<EdgeNode>(instance);
+      edge->size = len;
+      edge->center = true;
+      {
+        DECLARE_INSTANCE();
+        mult = std::make_shared<TransformNode>(instance, "multmatrix");
+        mult->matrix = mat;
+        mult->children.push_back(edge);
+      }
+    }
+
+    PyObject *pyth_edge = PyOpenSCADObjectFromNode(type, mult);
+    // plain numbers, so they are carried along unchanged by transformations
+    PyObject *dict = ((PyOpenSCADObject *)pyth_edge)->dict;
+    PyObject *pyid = PyLong_FromLong(ind++);
+    PyDict_SetItemString(dict, "edge_id", pyid);
+    Py_DECREF(pyid);
+    PyObject *pyfaces = PyList_New(0);
+    for (int f : faces) {
+      PyObject *pyf = PyLong_FromLong(f);
+      PyList_Append(pyfaces, pyf);
+      Py_DECREF(pyf);
+    }
+    PyDict_SetItemString(dict, "face_ids", pyfaces);
+    Py_DECREF(pyfaces);
+    PyObject *pyangle = PyFloat_FromDouble(angle);
+    PyDict_SetItemString(dict, "angle", pyangle);
+    Py_DECREF(pyangle);
+    PyList_Append(pyth_edges, pyth_edge);
+    Py_DECREF(pyth_edge);
+  }
+  return python_wrap_list_as(pyth_edges, "FrameList");
+}
+
 PyObject *python_edges_core(PyObject *obj)
 {
   PyObject *dummydict = nullptr;
@@ -523,7 +653,11 @@ PyObject *python_edges_core(PyObject *obj)
   GeometryEvaluator geomevaluator(tree);
   std::shared_ptr<const Geometry> geom = geomevaluator.evaluateGeometry(*tree.root(), true);
   const std::shared_ptr<const Polygon2d> poly = std::dynamic_pointer_cast<const Polygon2d>(geom);
-  if (poly == nullptr) Py_RETURN_NONE;
+  if (poly == nullptr) {
+    std::shared_ptr<const PolySet> ps = PolySetUtils::getGeometryAsPolySet(geom);
+    if (ps == nullptr || ps->getDimension() != 3) Py_RETURN_NONE;
+    return python_edges_3d(type, ps);
+  }
   int edgenum = 0;
   Vector3d zdir(0, 0, 0);
   Transform3d trans = poly->getTransform3d();
@@ -611,37 +745,19 @@ PyObject *python_faces_core(PyObject *obj, bool tessellate)
   std::shared_ptr<const PolySet> ps = PolySetUtils::getGeometryAsPolySet(geom);
 
   if (ps != nullptr) {
-    PolygonIndices inds;
-    std::vector<int> face_parents;
-    if (tessellate == true) {
-      ps = PolySetUtils::tessellate_faces(*ps);
-      inds = ps->indices;
-      for (size_t i = 0; i < inds.size(); i++) face_parents.push_back(-1);
-    } else {
-      std::vector<Vector4d> normals, new_normals;
-      normals = calcTriangleNormals(ps->vertices, ps->indices);
-      inds = mergeTriangles(ps->indices, normals, new_normals, face_parents, ps->vertices);
-    }
+    const MergedFaces mf = merge_faces(ps, tessellate);
+    ps = mf.ps;
+    const PolygonIndices& inds = mf.inds;
+    const std::vector<int>& face_parents = mf.face_parents;
+    const std::vector<int>& face_id = mf.face_id;
+    const int nextid = mf.count;
     int resultlen = 0, resultiter = 0;
     for (size_t i = 0; i < face_parents.size(); i++)
       if (face_parents[i] == -1) resultlen++;
 
-    // Face ids (position in the result) and neighbors: faces sharing an edge,
-    // i.e. a pair of vertex indices. Hole outlines count for their parent face.
-    std::vector<int> face_id(inds.size(), -1);
-    int nextid = 0;
-    for (size_t j = 0; j < inds.size(); j++)
-      if (face_parents[j] == -1 && inds[j].size() >= 3) face_id[j] = nextid++;
-    std::map<std::pair<int, int>, std::vector<int>> edge_faces;
-    for (size_t j = 0; j < inds.size(); j++) {
-      const int owner = face_parents[j] == -1 ? face_id[j] : face_id[face_parents[j]];
-      if (owner < 0) continue;
-      const auto& loop = inds[j];
-      for (size_t i = 0; i < loop.size(); i++) {
-        const int a = loop[i], b = loop[(i + 1) % loop.size()];
-        edge_faces[{std::min(a, b), std::max(a, b)}].push_back(owner);
-      }
-    }
+    // Neighbors: faces sharing an edge, i.e. a pair of vertex indices.
+    // Hole outlines count for their parent face.
+    const auto& edge_faces = mf.edge_faces;
     std::vector<std::set<int>> face_neighbors(nextid);
     for (const auto& [edge, owners] : edge_faces) {
       for (int f1 : owners)

@@ -43,3 +43,8 @@ if faces is not None:
     chained: Frame = top.intersect(faces[1]).intersect(faces[2])
     through: Frame = corner.combine(line)
     face_kind = top.kind
+    cube_edges = cube(10).edges()
+    if cube_edges is not None:
+        vertical: FrameList[Openscad] = cube_edges.parallel([0, 0, 1])
+        adjacent: list[int] = vertical[0]["face_ids"]
+        sharpness: float = vertical[0]["angle"]
