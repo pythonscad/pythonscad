@@ -109,6 +109,7 @@ nav:
       - Pull: reference/pull.md
       - Wrap: reference/wrap.md
       - Align and Handles: reference/align.md
+      - Frames and Construction: reference/frames.md
       - Roof: reference/roof.md
       - Fillet: reference/fillet.md
       - Organic: reference/organic.md

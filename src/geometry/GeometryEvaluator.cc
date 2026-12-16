@@ -1945,6 +1945,88 @@ GeometryEvaluator::ResultObject GeometryEvaluator::applyHull3D(const Geometry::G
 #endif
 }
 
+// Point cloud of a 2D polygon in 3D: its vertices, with a 3D placement
+// (e.g. a face from faces()) applied. hull() only reads face vertices.
+static std::shared_ptr<const PolySet> polygonPoints3D(const Polygon2d& poly)
+{
+  const Transform3d& t = poly.getTransform3d();  // identity for plain 2D
+  auto ps = PolySet::createEmpty();
+  for (const auto *lines : {&poly.untransformedOutlines(), &poly.untransformedPolylines()}) {
+    for (const auto& o : *lines) {
+      IndexedFace face;
+      for (const auto& v : o.vertices) {
+        face.push_back(static_cast<int>(ps->vertices.size()));
+        ps->vertices.push_back(t * Vector3d(v[0], v[1], 0));
+      }
+      if (!face.empty()) ps->indices.push_back(face);
+    }
+  }
+  return ps;
+}
+
+// Point cloud of explicit points: one face referencing all of them.
+static std::shared_ptr<const PolySet> pointCloudPolySet(const std::vector<Vector3d>& points)
+{
+  auto ps = PolySet::createEmpty();
+  ps->vertices = points;
+  IndexedFace face;
+  for (size_t i = 0; i < points.size(); i++) face.push_back(static_cast<int>(i));
+  ps->indices.push_back(face);
+  return ps;
+}
+
+/*!
+   hull() is done in 3D when it has points, a 2D child placed in 3D
+   (a face from faces()), or a mix of 2D and 3D children. A plain 2D hull
+   keeps using applyHull2D().
+ */
+bool GeometryEvaluator::needsHullPoints3D(const CgalAdvNode& node) const
+{
+  if (!node.points.empty()) return true;
+  const auto it = this->visitedchildren.find(node.index());
+  if (it == this->visitedchildren.end()) return false;
+  bool has2d = false, has3d = false;
+  for (const auto& item : it->second) {
+    const auto& chgeom = item.second;
+    if (item.first->modinst->isBackground() || !chgeom || chgeom->isEmpty()) continue;
+    if (auto poly = std::dynamic_pointer_cast<const Polygon2d>(chgeom)) {
+      if (poly->hasTransform3d()) return true;
+      has2d = true;
+    } else if (chgeom->getDimension() == 3) {
+      has3d = true;
+    }
+  }
+  return has2d && has3d;
+}
+
+/*!
+   3D hull of all children plus the node's points. 2D children contribute
+   their vertices in 3D (in the XY plane, or where their 3D placement puts
+   them). 1D children are ignored with a warning.
+ */
+GeometryEvaluator::ResultObject GeometryEvaluator::applyHullPoints3D(const CgalAdvNode& node)
+{
+  Geometry::Geometries children;
+  for (const auto& item : this->visitedchildren[node.index()]) {
+    const auto& chnode = item.first;
+    const auto& chgeom = item.second;
+    if (chnode->modinst->isBackground() || !chgeom) continue;
+    smartCacheInsert(*chnode, chgeom);  // see collectChildren3D()
+    if (auto poly = std::dynamic_pointer_cast<const Polygon2d>(chgeom)) {
+      children.emplace_back(chnode, polygonPoints3D(*poly));
+    } else if (chgeom->getDimension() == 3) {
+      children.push_back(item);
+    } else if (!chgeom->isEmpty()) {
+      LOG(message_group::Warning, chnode->modinst->location(), this->tree.getDocumentPath(),
+          "hull(): ignoring 1D child object");
+    }
+  }
+  if (!node.points.empty())
+    children.emplace_back(node.shared_from_this(), pointCloudPolySet(node.points));
+  if (children.empty()) return {};
+  return applyHull3D(children);
+}
+
 /*!
    Apply 2D hull.
 
@@ -4096,7 +4178,8 @@ Response GeometryEvaluator::visit(State& state, const CgalAdvNode& node)
         break;
       }
       case CgalAdvType::HULL: {
-        geom = applyToChildren(node, OpenSCADOperator::HULL).constptr();
+        if (needsHullPoints3D(node)) geom = applyHullPoints3D(node).constptr();
+        else geom = applyToChildren(node, OpenSCADOperator::HULL).constptr();
         break;
       }
       case CgalAdvType::FILL: {
