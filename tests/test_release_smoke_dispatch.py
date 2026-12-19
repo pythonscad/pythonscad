@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -20,8 +21,8 @@ class DispatchTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
             gh = Path(directory) / "gh"
-            gh.write_text('''#!/usr/bin/env python3
-import os
+            # Absolute interpreter path: /usr/bin/env is absent in some sandboxes (e.g. Guix).
+            gh.write_text(f"#!{sys.executable}\n" + '''import os
 import sys
 args = sys.argv[1:]
 if args[:1] == ["api"]:

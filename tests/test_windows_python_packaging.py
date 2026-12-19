@@ -1,6 +1,7 @@
 """Host-side checks for Windows Python packaging, without a Windows toolchain."""
 
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -21,13 +22,15 @@ class WindowsPythonPackagingTests(unittest.TestCase):
             root = Path(directory)
             tools = root / "tools"
             tools.mkdir()
+            # Use the sh found on PATH: /bin/sh is absent in some sandboxes (e.g. Guix).
+            shell = shutil.which("sh")
             # Model the external tools' file/argument contract, including paths with spaces.
             (tools / "gendef").write_text(
-                '#!/bin/sh\nset -eu\ntest -f "$1"\n'
+                f'#!{shell}\nset -eu\ntest -f "$1"\n'
                 'printf "EXPORTS\\nPy_Initialize\\n" > "${1%.dll}.def"\n'
             )
             (tools / "dlltool").write_text(
-                '#!/bin/sh\nset -eu\n'
+                f'#!{shell}\nset -eu\n'
                 'test "$1" = --dllname\ntest "$3" = --def\n'
                 'test "$5" = --output-lib\n'
                 'printf "%s\\n" "$2" > "$6"\ncat "$4" >> "$6"\n'

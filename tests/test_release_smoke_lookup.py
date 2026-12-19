@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -17,8 +18,8 @@ class LookupTests(unittest.TestCase):
     def invoke(self, command, runs, actual=COMMIT, gh_exit=0):
         with tempfile.TemporaryDirectory() as directory:
             gh = Path(directory) / "gh"
-            gh.write_text('''#!/usr/bin/env python3
-import json, os, sys
+            # Absolute interpreter path: /usr/bin/env is absent in some sandboxes (e.g. Guix).
+            gh.write_text(f"#!{sys.executable}\n" + '''import json, os, sys
 args = sys.argv[1:]
 if int(os.environ['GH_EXIT']):
     sys.exit(int(os.environ['GH_EXIT']))
