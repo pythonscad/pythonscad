@@ -2,7 +2,10 @@
 
 import os
 from pathlib import Path
+import shlex
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -20,8 +23,11 @@ class DispatchTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
             gh = Path(directory) / "gh"
-            gh.write_text('''#!/usr/bin/env python3
-import os
+            # /usr/bin/env is absent in some sandboxes (e.g. Guix), and a shebang cannot
+            # hold an interpreter path with spaces, so use a launcher: an sh shebang
+            # that execs the quoted absolute interpreter on the Python payload.
+            payload = Path(directory) / "gh_stub.py"
+            payload.write_text('''import os
 import sys
 args = sys.argv[1:]
 if args[:1] == ["api"]:
@@ -40,6 +46,8 @@ elif args[:2] == ["run", "cancel"]:
 else:
     sys.exit("unexpected gh invocation: " + repr(args))
 ''')
+            gh.write_text(f"#!{shutil.which('sh')}\n"
+                          f"exec {shlex.quote(sys.executable)} {shlex.quote(str(payload))} \"$@\"\n")
             gh.chmod(0o755)
             result = subprocess.run(
                 ["bash", str(root / "scripts/release-smoke/trigger-release-builds.sh"),
