@@ -3,6 +3,8 @@
 import json
 import os
 from pathlib import Path
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,8 +20,11 @@ class LookupTests(unittest.TestCase):
     def invoke(self, command, runs, actual=COMMIT, gh_exit=0):
         with tempfile.TemporaryDirectory() as directory:
             gh = Path(directory) / "gh"
-            # Absolute interpreter path: /usr/bin/env is absent in some sandboxes (e.g. Guix).
-            gh.write_text(f"#!{sys.executable}\n" + '''import json, os, sys
+            # /usr/bin/env is absent in some sandboxes (e.g. Guix), and a shebang cannot
+            # hold an interpreter path with spaces, so use a launcher: an sh shebang
+            # that execs the quoted absolute interpreter on the Python payload.
+            payload = Path(directory) / "gh_stub.py"
+            payload.write_text('''import json, os, sys
 args = sys.argv[1:]
 if int(os.environ['GH_EXIT']):
     sys.exit(int(os.environ['GH_EXIT']))
@@ -35,6 +40,8 @@ elif args[:2] == ['run', 'view']:
 else:
     sys.exit('unexpected gh call: ' + repr(args))
 ''')
+            gh.write_text(f"#!{shutil.which('sh')}\n"
+                          f"exec {shlex.quote(sys.executable)} {shlex.quote(str(payload))} \"$@\"\n")
             gh.chmod(0o755)
             return subprocess.run(
                 ["bash", "-euo", "pipefail", "-c",
