@@ -11,7 +11,33 @@
   "git-submodules": {
     "enabled": true
   },
+  "pip-compile": {
+    "description":
+      "Own the uv-generated macOS Qt lockfiles so Renovate regenerates them with uv pip compile instead of text-editing hashes.",
+    "managerFilePatterns": [
+      "/^scripts\\/ci\\/macos-qt-bootstrap-requirements\\.txt$/",
+      "/^scripts\\/ci\\/macos-pyqt-runtime-requirements\\.txt$/"
+    ],
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": [
+        "before 6am on monday"
+      ]
+    }
+  },
   "packageRules": [
+    {
+      "description":
+        "uv-generated lockfiles are owned by pip-compile; do not text-edit them via pip_requirements (stale hashes / clobbered marker splits).",
+      "matchManagers": [
+        "pip_requirements"
+      ],
+      "matchFileNames": [
+        "scripts/ci/macos-qt-bootstrap-requirements.txt",
+        "scripts/ci/macos-pyqt-runtime-requirements.txt"
+      ],
+      "enabled": false
+    },
     {
       "description":
         "Review all submodule updates weekly; never merge native dependency changes automatically.",
