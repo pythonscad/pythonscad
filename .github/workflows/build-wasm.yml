@@ -73,7 +73,7 @@ jobs:
       - name: Fetch tags for version detection
         run: |
           git fetch --unshallow --tags || git fetch --tags
-          git describe --tags --always --dirty
+          git describe --tags --always --dirty --match 'v[0-9]*.[0-9]*.[0-9]*'
 
       - name: Setup tmate session (debug)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_enabled }}
@@ -182,7 +182,10 @@ jobs:
       - name: Package web artifacts
         id: package
         run: |
-          VERSION=$(git describe --tags --always)
+          # Only PythonSCAD release tags: upstream-sync/* tags contain a slash,
+          # which would turn the zip name into a non-existent directory path.
+          VERSION=$(git describe --tags --always --match 'v[0-9]*.[0-9]*.[0-9]*')
+          VERSION=${VERSION//\//-}
           mkdir -p dist-wasm/wasm-test dist-wasm/vendor
           cp build-wasm-web/pythonscad.js \
              build-wasm-web/pythonscad.wasm \

@@ -20,7 +20,7 @@ VERSION=""
 if command -v git >/dev/null 2>&1; then
     if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         # Get version from git describe (e.g., v0.6.0-28-g89c44cac7)
-        VERSION=$(git -C "$ROOT_DIR" describe --tags --always --dirty 2>/dev/null || echo "")
+        VERSION=$(git -C "$ROOT_DIR" describe --tags --always --dirty --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || echo "")
         if [ -n "$VERSION" ]; then
             # Remove leading 'v' if present
             VERSION="${VERSION#v}"
