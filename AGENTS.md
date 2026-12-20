@@ -322,11 +322,19 @@ PythonSCAD supports two geometry computation backends:
 
 ### Test coverage requirement
 
-**CRITICAL:** New functionality MUST ship with test coverage in the same PR
-(or an inseparable follow-up commit on the same branch). Do not merge feature
-or bug-fix work without a regression test, unit test, or other automated
-check that would fail if the change were reverted. Pure docs/chore changes
-are exempt when there is nothing meaningful to assert.
+**CRITICAL:** Any change to the OpenSCAD/PythonSCAD *product behavior* MUST
+ship with test coverage in the same PR (or an inseparable follow-up commit on
+the same branch). This covers new features as well as fixes or adaptations of
+the language, geometry, import/export and Python API, for example a change to
+`MultiToolExporter` or to the `cube()` function. Do not merge such work without
+a regression test, unit test, or other automated check that would fail if the
+change were reverted.
+
+The following are exempt, because there is nothing meaningful to assert in the
+repository's own test suite: build-system, CI/workflow and packaging fixes
+(CMake, GitHub Actions, release scripts and similar), dependency bumps, and
+pure docs/chore changes. Add a test for those only when it is cheap and
+meaningful.
 
 ### Adding a New Module/Function
 
