@@ -889,9 +889,9 @@ soupsieve==4.1.5 ; python_full_version >= '3.11.5' \
     --hash=sha256:dc826c879da19a5f4bac5bc326dbf02972eaae9fb63da33737ffa176112e073e \
     --hash=sha256:ecf116ecab8a6e45683751760e7b0808a830695ee0323ccb297bb25cb2f40646
     # via beautifulsoup4
-texttable==1.7.5 \
-    --hash=sha256:be41be6aab6387a6478783b97dadb39a3200433f06147a98cfc63ecf409f5267 \
-    --hash=sha256:e6f02c0b32912b8537f64a7e12cf49cd6c32b98751e952f49f842260d0792ed9
+texttable==1.7.6 \
+    --hash=sha256:34ffb8aa73dc6b1f4a2fc277b3352a82c5f73b7e37e1e3b88d484c01afbd52ea \
+    --hash=sha256:a14b81555cc1d2fd6d1f4179dd2853d574d15dc1cc96ac038250074e331dd11e
     # via
     #   aqtinstall
     #   py7zr
