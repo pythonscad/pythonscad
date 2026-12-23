@@ -1690,7 +1690,7 @@ void MainWindow::quitApplication()
     TabManager::markSessionSavedForShutdown();
   } else {
     for (auto *win : scadApp->windowManager.getWindows()) {
-      if (!win->tabManager->shouldClose()) {
+      if (win->tabManager && !win->tabManager->shouldClose()) {
         return;
       }
     }

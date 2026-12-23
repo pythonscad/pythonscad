@@ -1558,6 +1558,7 @@ bool TabManager::hasDirtyTabs()
 {
   for (auto *mainWin : scadApp->windowManager.getWindows()) {
     auto *tm = mainWin->tabManager;
+    if (!tm) continue;  // window still under construction
     for (auto *edt : tm->editorList) {
       if (edt->isContentModified() || edt->parameterWidget->isModified() || edt->sessionMetadataModified)
         return true;
@@ -1734,7 +1735,8 @@ bool TabManager::saveGlobalSession(const QString& path, QString *error, bool sho
   std::vector<MainWindow *> windowOrder;
   windowOrder.reserve(static_cast<size_t>(scadApp->windowManager.getWindows().size()));
   for (auto *mainWin : scadApp->windowManager.getWindows()) {
-    windowOrder.push_back(mainWin);
+    // Skip windows still under construction (tabManager not created yet).
+    if (mainWin->tabManager) windowOrder.push_back(mainWin);
   }
   std::sort(windowOrder.begin(), windowOrder.end(), [](const MainWindow *a, const MainWindow *b) {
     return reinterpret_cast<std::uintptr_t>(a) < reinterpret_cast<std::uintptr_t>(b);
