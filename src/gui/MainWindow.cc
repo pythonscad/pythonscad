@@ -1056,6 +1056,10 @@ MainWindow::~MainWindow()
   // Mark that we're being destroyed so eventFilter won't access freed members
   isBeingDestroyed = true;
 
+  // Unregister first: timers (session autosave) iterate WindowManager and would
+  // otherwise dereference this window after it has been freed (WA_DeleteOnClose).
+  if (scadApp) scadApp->windowManager.remove(this);
+
   delete this->geometryWorker;
 }
 
