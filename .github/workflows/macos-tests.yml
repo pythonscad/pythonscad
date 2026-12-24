@@ -25,7 +25,11 @@ jobs:
   pick_runner:
     # Prefer the project's self-hosted Apple Silicon runner when it is
     # online and idle; otherwise fall back to the GitHub-hosted image.
-    # Fork PRs never run on the self-hosted runner. RUNNER_STATUS_TOKEN is a
+    # Fork PRs always use the self-hosted runner: secrets are not available
+    # to them, so the runner status cannot be queried and there is no hosted
+    # fallback. They are gated by the repository setting that requires
+    # approval for workflow runs from external contributors; review the diff
+    # before approving. RUNNER_STATUS_TOKEN is a
     # fine-grained PAT with "Administration: read" on this repository only;
     # when it is missing or invalid, the hosted runner is used.
     runs-on: ubuntu-latest
@@ -42,7 +46,11 @@ jobs:
       run: |
         hosted='"macos-26"'
         self_hosted='["self-hosted","macOS","ARM64"]'
-        if [ "$IS_FORK" = "true" ] || [ -z "$GH_TOKEN" ]; then
+        if [ "$IS_FORK" = "true" ]; then
+          echo "runner=$self_hosted" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        if [ -z "$GH_TOKEN" ]; then
           echo "runner=$hosted" >> "$GITHUB_OUTPUT"
           exit 0
         fi
