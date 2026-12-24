@@ -48,7 +48,7 @@ repos:
           - id: check-yaml
           - id: detect-private-key
     - repo: https://github.com/pre-commit/mirrors-clang-format
-      rev: "v23.1.5"
+      rev: "v23.1.8"
       hooks:
           # clang-format's default file types include JavaScript, so without
           # an exclude it reformats the vendored, pre-minified three.js bundles
@@ -65,7 +65,7 @@ repos:
             stages: [commit-msg]
             additional_dependencies: ["@commitlint/config-conventional@21.3.0"]
     - repo: https://github.com/astral-sh/ruff-pre-commit
-      rev: v0.17.6
+      rev: v0.17.8
       hooks:
           # Validate Python stub files programmatically instead of
           # eyeballing them. Scoped to the stubs tree so that the rest of
@@ -92,7 +92,7 @@ repos:
           # blocks for SC2086, SC2012, SC2162, etc.
           - id: actionlint
     - repo: https://github.com/shellcheck-py/shellcheck-py
-      rev: v0.11.0.1
+      rev: v0.12.0.1
       hooks:
           # Lints shell scripts (anything with a shell shebang or `*.sh`)
           # for correctness, portability, and security pitfalls. Bundles
