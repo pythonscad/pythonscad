@@ -357,7 +357,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL Emscripten)
     -sDISABLE_EXCEPTION_CATCHING=0
     -sEXIT_RUNTIME=1
     "-sEXPORTED_RUNTIME_METHODS=['ENV','ERRNO_CODES','FS','PATH','callMain','ccall','cwrap']"
-    "-sEXPORTED_FUNCTIONS=['_EmsInitPython','_EmsEvaluatePython','_EmsFinishPython','_malloc','_free','_main']"
+    "-sEXPORTED_FUNCTIONS=['_EmsInitPython','_EmsEvaluatePython','_EmsFinishPython','_EmsSetParameters','_EmsGetParameters','_malloc','_free','_main']"
     -sSTACK_SIZE=${STACKSIZE}
     -sINITIAL_MEMORY=134217728
     -sMAXIMUM_MEMORY=4GB

@@ -2002,6 +2002,20 @@ const char *EmsEvaluatePython(const char *code, bool dry_run)
   result = evaluatePython(code ? std::string(code) : std::string(), dry_run);
   return result.c_str();
 }
+
+EMSCRIPTEN_KEEPALIVE
+bool EmsSetParameters(const char *json)
+{
+  return json != nullptr && python_set_parameters(json);
+}
+
+EMSCRIPTEN_KEEPALIVE
+const char *EmsGetParameters(void)
+{
+  static std::string result;
+  result = python_get_parameters();
+  return result.c_str();
+}
 }
 #endif
 
