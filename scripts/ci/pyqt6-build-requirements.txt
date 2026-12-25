@@ -1,5 +1,5 @@
 # Pin the code-generation toolchain used by immutable binding artifacts.
-sip==6.17.4
+sip==6.17.5
 PyQt-builder==1.22.0
 PyQt6-sip==13.13.2
 packaging==26.4
