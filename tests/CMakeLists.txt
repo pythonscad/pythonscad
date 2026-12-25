@@ -316,6 +316,8 @@ file(GLOB SCAD_3D_EXPORT_FILES      ${TEST_SCAD_DIR}/3d-export/*.scad)
 list(REMOVE_ITEM PYTHONSCAD_ECHO_FILES "${TEST_PYTHONSCAD_ECHO_DIR}/add_parameter_pure.py")
 # Exclude add_parameter_types.py: needs -D seeding of finished Customizer values
 list(REMOVE_ITEM PYTHONSCAD_ECHO_FILES "${TEST_PYTHONSCAD_ECHO_DIR}/add_parameter_types.py")
+# Exclude add_parameter_set.py: needs -p/-P
+list(REMOVE_ITEM PYTHONSCAD_ECHO_FILES "${TEST_PYTHONSCAD_ECHO_DIR}/add_parameter_set.py")
 # export() is a no-op when preview=true (GUI F5 / CLI echo without --render).
 # Fixtures that must actually invoke python_export_core() run with --render.
 set(PYTHONSCAD_ECHO_EXPORT_FILES
@@ -1537,6 +1539,12 @@ add_cmdline_test(pythonscadoverlayecho  EXPERIMENTAL OPENSCAD SUFFIX echo FILES 
 add_cmdline_test(pythonscadecho_pure EXPERIMENTAL OPENSCAD SUFFIX echo FILES ${TEST_PYTHONSCAD_ECHO_DIR}/add_parameter_pure.py ARGS --enable=add-parameter-pure-function --trust-python)
 # Seed customizer_parameters_finished via -D so int defaults are reapplied as doubles (GUI re-preview path).
 add_cmdline_test(pythonscadecho_types EXPERIMENTAL OPENSCAD SUFFIX echo FILES ${TEST_PYTHONSCAD_ECHO_DIR}/add_parameter_types.py ARGS --trust-python "-Dfrom openscad import add_parameter as _ap$<SEMICOLON> _ap(\"int_param\", 256)$<SEMICOLON> _ap(\"float_param\", 256.0)$<SEMICOLON> _ap(\"str_param\", \"256\")")
+# Parameter sets (-p/-P) must reach add_parameter(); an unknown set keeps the defaults.
+set(PYTHON_PARAM_SET_TEST "${TEST_PYTHONSCAD_ECHO_DIR}/add_parameter_set.py")
+set(PYTHON_PARAM_SET_JSON "${TEST_PYTHONSCAD_ECHO_DIR}/add_parameter_set.json")
+add_cmdline_test(pythonscadecho_set   EXPERIMENTAL OPENSCAD SUFFIX echo FILES ${PYTHON_PARAM_SET_TEST} ARGS --trust-python -p ${PYTHON_PARAM_SET_JSON} -P custom)
+add_cmdline_test(pythonscadecho_noset EXPERIMENTAL OPENSCAD SUFFIX echo FILES ${PYTHON_PARAM_SET_TEST} ARGS --trust-python)
+add_cmdline_test(pythonscadparam      EXPERIMENTAL OPENSCAD SUFFIX json FILES ${PYTHON_PARAM_SET_TEST} ARGS --trust-python --export-format param)
 add_cmdline_test(echo EXPERIMENTAL OPENSCAD SUFFIX echo FILES ${TEST_SCAD_DIR}/misc/vector-swizzling.scad ARGS --enable=vector-swizzle --trust-python)
 
 if(EXPERIMENTAL AND ENABLE_PYTHON)

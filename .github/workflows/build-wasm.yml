@@ -140,6 +140,23 @@ jobs:
               echo 'PASS'
             "
 
+      - name: Smoke test parameter values
+        run: |
+          docker run --rm -i \
+            -v "$PWD:/src:rw" \
+            -v "$PWD/libraries/python:/cpython-wasm/lib/pythonscad/libraries/python:ro" \
+            -w /src/build-wasm-node \
+            pythonscad-wasm-python-base:local \
+            bash -c "
+              set -euo pipefail
+              node pythonscad.js --trust-python -o /tmp/params.csg \
+                -p /src/tests/data/pythonscad-echo/add_parameter_set.json -P custom \
+                /src/tests/data/pythonscad-echo/add_parameter_set.py | tee /tmp/params.log
+              grep -qx 'int 80' /tmp/params.log
+              grep -qx 'str .longe.' /tmp/params.log
+              echo 'PASS'
+            "
+
       - name: Smoke test Minkowski logo
         run: |
           docker run --rm -i \
