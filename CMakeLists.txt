@@ -1647,6 +1647,7 @@ set(CORE_SOURCES
   src/core/customizer/Annotation.cc
   src/core/customizer/CommentParser.cc
   src/core/customizer/ParameterObject.cc
+  src/core/customizer/ParameterOverrides.cc
   src/core/customizer/ParameterSet.cc
   src/core/function.cc
   src/core/module.cc
