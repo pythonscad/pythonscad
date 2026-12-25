@@ -98,8 +98,10 @@ public:
   std::shared_ptr<AbstractNode> rootNode;          // Root if the root modifier (!) is used
   Tree tree;
   EditorInterface *activeEditor = nullptr;
-  TabManager *tabManager;
-  AIDock *aiDock;
+  // nullptr until setupEditor(): the window is registered in WindowManager earlier,
+  // and nested event loops (autosave timer) may see it half-constructed.
+  TabManager *tabManager = nullptr;
+  AIDock *aiDock = nullptr;
 
   std::shared_ptr<const Geometry> rootGeom;
   std::shared_ptr<Renderer> geomRenderer;
