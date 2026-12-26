@@ -71,6 +71,7 @@
 #include <Context.h>
 #include <Selection.h>
 #include "core/CurveDiscretizer.h"
+#include "core/customizer/ParameterOverrides.h"
 #include "core/enums.h"
 #include "core/node.h"
 #include "platform/PlatformUtils.h"
@@ -291,6 +292,7 @@ static void register_openscad_py_atexit(void)
 std::list<std::string> pythonInventory;
 AssignmentList customizer_parameters;
 AssignmentList customizer_parameters_finished;
+ParameterOverrides customizer_overrides;
 bool pythonDryRun = false;
 bool pythonPreview = false;
 PyObject *python_result_obj = nullptr;
@@ -1960,6 +1962,21 @@ stderr_bak = None\n\
   return error;
 }
 
+bool python_set_parameters(const std::string& json)
+{
+  if (!customizer_overrides.setValues(json)) return false;
+  customizer_parameters.clear();
+  return true;
+}
+
+std::string python_get_parameters()
+{
+  nlohmann::json output;
+  output["parameters"] = describeParameters(customizer_parameters, customizer_overrides);
+  // Never throw on text that is not valid UTF-8.
+  return output.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 
@@ -1983,6 +2000,20 @@ const char *EmsEvaluatePython(const char *code, bool dry_run)
 {
   static std::string result;
   result = evaluatePython(code ? std::string(code) : std::string(), dry_run);
+  return result.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE
+bool EmsSetParameters(const char *json)
+{
+  return json != nullptr && python_set_parameters(json);
+}
+
+EMSCRIPTEN_KEEPALIVE
+const char *EmsGetParameters(void)
+{
+  static std::string result;
+  result = python_get_parameters();
   return result.c_str();
 }
 }

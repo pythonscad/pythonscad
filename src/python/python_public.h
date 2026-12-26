@@ -9,6 +9,8 @@
 #include <core/Selection.h>
 #include <core/RenderVariables.h>
 
+class ParameterOverrides;
+
 extern bool python_active;
 extern bool python_trusted;
 extern bool python_runipython;
@@ -18,6 +20,8 @@ extern void *mainwindow_global;
 extern std::vector<std::string> python_replargs;
 extern AssignmentList customizer_parameters;
 extern AssignmentList customizer_parameters_finished;
+// Values from frontends without a customizer panel. Empty in the GUI.
+extern ParameterOverrides customizer_overrides;
 extern std::shared_ptr<RenderVariables> renderVarsSet;
 void python_export_obj_att(std::ostream& output);
 std::string python_version(void);
@@ -27,6 +31,11 @@ void editorReplaceCallArgs(int pos, const char *newText);
 void initPython(const std::string& binDir, const std::string& scriptpath, const RenderVariables *r);
 std::string evaluatePython(const std::string& code, bool dry_run = false);
 void finishPython();
+// Set the parameter values for the next run from a JSON object and forget the
+// parameters declared so far. Returns false, changing nothing, on invalid JSON.
+bool python_set_parameters(const std::string& json);
+// The parameters declared since then, as {"parameters": [...]}.
+std::string python_get_parameters();
 void snapshotPythonInventory();
 bool python_call_named_bool(const std::string& name, const std::string& arg);
 bool python_get_static_calltip(const std::string& className, std::string& result);

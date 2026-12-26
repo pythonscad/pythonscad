@@ -41,19 +41,7 @@ bool export_param(SourceFile *sourceFile, const fs::path& path, std::ostream& ou
 
   json params;
   for (auto& param : parameters) {
-    const std::string description = param->description();
-    const std::string group = param->group();
-
-    json o;
-    o["name"] = param->name();
-    if (!description.empty()) {
-      o["caption"] = description;
-    }
-    if (!group.empty()) {
-      o["group"] = group;
-    }
-    o.merge_patch(param->jsonValue());
-    params.push_back(o);
+    params.push_back(param->describe());
   }
 
   json paramFile;

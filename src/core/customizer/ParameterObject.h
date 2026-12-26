@@ -34,6 +34,9 @@ public:
   [[nodiscard]] virtual json jsonValue() const = 0;
   virtual void apply(Assignment *assignment) const = 0;
 
+  /*! Name, caption, group, type, default and limits, as in the .param export. */
+  [[nodiscard]] json describe() const;
+
 protected:
   ParameterObject(std::string name, std::string description, std::string group, ParameterType type)
     : type_(type), name_(std::move(name)), description_(std::move(description)), group_(std::move(group))

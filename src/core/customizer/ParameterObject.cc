@@ -35,6 +35,20 @@ bool set_enum_value(json& o, const std::string& name, const EnumParameter::EnumI
 
 }  // namespace
 
+json ParameterObject::describe() const
+{
+  json o;
+  o["name"] = name_;
+  if (!description_.empty()) {
+    o["caption"] = description_;
+  }
+  if (!group_.empty()) {
+    o["group"] = group_;
+  }
+  o.merge_patch(jsonValue());
+  return o;
+}
+
 bool BoolParameter::importValue(boost::property_tree::ptree encodedValue, bool store)
 {
   boost::optional<bool> decoded = encodedValue.get_value_optional<bool>();

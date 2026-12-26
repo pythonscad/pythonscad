@@ -1,0 +1,13 @@
+int 60
+float 2.0
+bool True
+str 'abc'
+int 5
+str 'red'
+list [1, 2, 3]
+int 1
+str 'a'
+int 42
+int 7
+int 4
+

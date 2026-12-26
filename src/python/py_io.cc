@@ -42,6 +42,7 @@
 #include <platform/PlatformUtils.h>
 #include <handle_dep.h>
 #include <Expression.h>
+#include "core/customizer/ParameterOverrides.h"
 #include "BuiltinContext.h"
 #include <primitives.h>
 #include "pydata.h"
@@ -770,6 +771,41 @@ PyObject *python_str(PyObject *self)
   return PyUnicode_FromStringAndSize(stream.str().c_str(), stream.str().size());
 }
 
+/* Convert a customizer value to Python. Returns `fallback` if `expr` holds
+ * nothing that a parameter can use. */
+static PyObject *python_parameter_value(const std::shared_ptr<Expression>& expr, PyObject *default_value,
+                                        PyObject *fallback)
+{
+  PyObject *result = fallback;
+  const auto& lit = std::dynamic_pointer_cast<Literal>(expr);
+  if (lit != nullptr) {
+    // Finished values are stored as OpenSCAD NUMBER (double). Preserve the
+    // Python default's type so int parameters stay int across GUI re-previews.
+    if (lit->isDouble()) {
+      if (!PyBool_Check(default_value) && PyLong_Check(default_value)) {
+        result = PyLong_FromLongLong(std::llround(lit->toDouble()));
+      } else {
+        result = PyFloat_FromDouble(lit->toDouble());
+      }
+    }
+    if (lit->isString()) result = PyUnicode_FromString(lit->toString().c_str());
+    if (lit->isBool()) result = lit->toBool() ? Py_True : Py_False;
+  }
+  // Handle vector values
+  const auto& vec = std::dynamic_pointer_cast<Vector>(expr);
+  if (vec != nullptr) {
+    PyObject *result_list = PyList_New(vec->getChildren().size());
+    for (size_t j = 0; j < vec->getChildren().size(); j++) {
+      const auto& child_lit = std::dynamic_pointer_cast<Literal>(vec->getChildren()[j]);
+      if (child_lit && child_lit->isDouble()) {
+        PyList_SetItem(result_list, j, PyFloat_FromDouble(child_lit->toDouble()));
+      }
+    }
+    result = result_list;
+  }
+  return result;
+}
+
 static PyObject *python_register_parameter_impl(PyObject *args, PyObject *kwargs, bool inject_global)
 {
   char *kwlist[] = {"name", "default",    "description", "group", "range",
@@ -1019,33 +1055,13 @@ static PyObject *python_register_parameter_impl(PyObject *args, PyObject *kwargs
     PyObject *value_effective = value;
     for (unsigned int i = 0; i < customizer_parameters_finished.size(); i++) {
       if (customizer_parameters_finished[i]->getName() == name) {
-        auto expr = customizer_parameters_finished[i]->getExpr();
-        const auto& lit = std::dynamic_pointer_cast<Literal>(expr);
-        if (lit != nullptr) {
-          // Finished values are stored as OpenSCAD NUMBER (double). Preserve the
-          // Python default's type so int parameters stay int across GUI re-previews.
-          if (lit->isDouble()) {
-            if (!is_bool && PyLong_Check(value)) {
-              value_effective = PyLong_FromLongLong(std::llround(lit->toDouble()));
-            } else {
-              value_effective = PyFloat_FromDouble(lit->toDouble());
-            }
-          }
-          if (lit->isString()) value_effective = PyUnicode_FromString(lit->toString().c_str());
-          if (lit->isBool()) value_effective = lit->toBool() ? Py_True : Py_False;
-        }
-        // Handle vector values
-        const auto& vec = std::dynamic_pointer_cast<Vector>(expr);
-        if (vec != nullptr) {
-          PyObject *result_list = PyList_New(vec->getChildren().size());
-          for (size_t j = 0; j < vec->getChildren().size(); j++) {
-            const auto& child_lit = std::dynamic_pointer_cast<Literal>(vec->getChildren()[j]);
-            if (child_lit && child_lit->isDouble()) {
-              PyList_SetItem(result_list, j, PyFloat_FromDouble(child_lit->toDouble()));
-            }
-          }
-          value_effective = result_list;
-        }
+        value_effective =
+          python_parameter_value(customizer_parameters_finished[i]->getExpr(), value, value_effective);
+      }
+    }
+    if (!customizer_overrides.empty()) {
+      if (const auto expr = customizer_overrides.valueFor(*assignment)) {
+        value_effective = python_parameter_value(expr, value, value_effective);
       }
     }
     // Only set global variable if the pure function feature is not enabled
