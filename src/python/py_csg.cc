@@ -633,6 +633,50 @@ PyObject *python_nb_matmult(PyObject *arg1, PyObject *arg2)
   return python_multmatrix_sub(arg1, arg2, 0);
 }
 
+// Read a single point for hull(): a Frame / 4x4 matrix (its origin, column 3)
+// or an [x, y, z] vector. Returns false without a pending exception otherwise.
+static bool python_hull_point(PyObject *obj, Vector3d& pt)
+{
+  Matrix4d mat;
+  if (!python_tomatrix(obj, mat)) {
+    pt = mat.block<3, 1>(0, 3);
+    return true;
+  }
+  double x = 0, y = 0, z = 0;
+  if (!python_vectorval(obj, 3, 3, &x, &y, &z, nullptr, nullptr)) {
+    pt = Vector3d(x, y, z);
+    return true;
+  }
+  return false;
+}
+
+// Read hull() points: a single point, or a non-empty sequence of points.
+// Appends to `points` only if the whole argument consists of points.
+static bool python_hull_points(PyObject *obj, std::vector<Vector3d>& points)
+{
+  Vector3d pt;
+  if (python_hull_point(obj, pt)) {
+    points.push_back(pt);
+    return true;
+  }
+  if (!python_is_sequence(obj)) return false;
+  PyObject *seq = PySequence_Fast(obj, "expected a sequence");
+  if (seq == nullptr) {
+    PyErr_Clear();
+    return false;
+  }
+  const Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
+  std::vector<Vector3d> found;
+  for (Py_ssize_t i = 0; i < n; i++) {
+    if (!python_hull_point(PySequence_Fast_GET_ITEM(seq, i), pt)) break;
+    found.push_back(pt);
+  }
+  Py_DECREF(seq);
+  if (n == 0 || (Py_ssize_t)found.size() != n) return false;
+  points.insert(points.end(), found.begin(), found.end());
+  return true;
+}
+
 PyObject *python_csg_adv_sub(PyObject *self, PyObject *args, PyObject *kwargs, CgalAdvType mode)
 {
   DECLARE_INSTANCE();
@@ -644,6 +688,8 @@ PyObject *python_csg_adv_sub(PyObject *self, PyObject *args, PyObject *kwargs, C
   PyObject *obj;
   for (i = 0; i < PyTuple_Size(args); i++) {
     obj = PyTuple_GetItem(args, i);
+    // hull() also takes points: Frames (their origin) and [x, y, z] vectors
+    if (mode == CgalAdvType::HULL && python_hull_points(obj, node->points)) continue;
     type = PyOpenSCADObjectType(obj);
     PyObject *dummydict_raw = nullptr;
     child = PyOpenSCADObjectToNodeMulti(obj, &dummydict_raw);
@@ -657,8 +703,9 @@ PyObject *python_csg_adv_sub(PyObject *self, PyObject *args, PyObject *kwargs, C
       if (PyErr_Occurred()) return NULL;
       switch (mode) {
       case CgalAdvType::HULL:
-        PyErr_SetString(PyExc_TypeError,
-                        "Error during parsing hull. arguments must be solids or arrays.");
+        PyErr_SetString(
+          PyExc_TypeError,
+          "Error during parsing hull. arguments must be solids, arrays, points or frames.");
         break;
       case CgalAdvType::FILL:
         PyErr_SetString(PyExc_TypeError,
