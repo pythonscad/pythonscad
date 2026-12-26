@@ -36,6 +36,43 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.3.0" date="2026-12-26">
+      <url type="details">https://github.com/pythonscad/pythonscad/releases/tag/v1.3.0</url>
+      <description>
+        <p>Features:</p>
+        <ul>
+          <li>experimental feature "occt" to switch exact geometry on (default off)</li>
+          <li>fillet: select fillet edges by mask midpoint (selmode)</li>
+          <li>geometry: add OCCT-backed BRepGeometry behind ENABLE_OCCT</li>
+          <li>geometry: create cube and cylinder as exact solids</li>
+          <li>geometry: create spheres as BRepGeometry when OCCT is enabled</li>
+          <li>geometry: exact linear_extrude and rotate_extrude</li>
+          <li>geometry: exact polyhedron with planar faces</li>
+          <li>geometry: exact union, difference and intersection</li>
+          <li>geometry: explicit fn keeps cylinder and circle faceted in exact geometry</li>
+          <li>ifrep: accept any 3D solid, not only primitives</li>
+          <li>ifrep: add MeshSdf, exact signed distance for triangle meshes</li>
+          <li>io: import STEP files through OpenCASCADE</li>
+          <li>and more</li>
+        </ul>
+        <p>Bug fixes:</p>
+        <ul>
+          <li>cgal: don't bind a null CsgOpNode to a reference</li>
+          <li>chore: Acquire GIL in sphere radius callback</li>
+          <li>chore: added MeshSdf.cc to setup.py</li>
+          <li>chore: allow ascii files to contain float rounding tolerances</li>
+          <li>chore: always test with english locale</li>
+          <li>chore: compiles again</li>
+          <li>chore: corrected pre-commit</li>
+          <li>chore: excluded all regression</li>
+          <li>chore: fix pip-liense stuff</li>
+          <li>chore: fix pre commit shell reidrection</li>
+          <li>chore: fix precommit</li>
+          <li>chore: fixed ctests</li>
+          <li>and more</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2.2" date="2026-11-28">
       <url type="details">https://github.com/pythonscad/pythonscad/releases/tag/v1.2.2</url>
       <description>
