@@ -151,9 +151,9 @@ jobs:
               set -euo pipefail
               node pythonscad.js --trust-python -o /tmp/params.csg \
                 -p /src/tests/data/pythonscad-echo/add_parameter_set.json -P custom \
-                /src/tests/data/pythonscad-echo/add_parameter_set.py | tee /tmp/params.log
-              grep -qx 'int 80' /tmp/params.log
-              grep -qx 'str .longe.' /tmp/params.log
+                /src/tests/data/pythonscad-echo/add_parameter_set.py
+              cat /tmp/params.csg
+              grep -qF 'cube(size = [80, 5, 9]' /tmp/params.csg || { echo 'FAIL: parameter set not applied'; exit 1; }
               echo 'PASS'
             "
 

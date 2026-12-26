@@ -25,3 +25,7 @@ params.group("Container").add_parameter("depth", 4)
 for value in (width, wall, holes, title, quality, tint, size, wrong_number, wrong_option, not_in_set, hidden,
               params["depth"]):
     print(type(value).__name__, repr(value))
+
+# The WASM smoke test checks the geometry, because print() output can be lost
+# there when stdout is a pipe.
+cube([width, size[1], size[2]]).show()
