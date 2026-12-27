@@ -388,8 +388,8 @@
       <div class="func"><code><a href="../reference/display/#multi-object-3mf-export">export</a>({"name": solid, ...}, "out.3mf")</code></div>
       <div>Multi-object 3MF: dict keys = part names (.3mf only)</div>
       <div><code>export({"a": cube(5), "b": sphere(3)}, "parts.3mf")</code></div>
-      <div class="func"><code><a href="../reference/display/#multi-page-pdf-and-svg-export">export</a>([shape, ...], "out.pdf")</code></div>
-      <div>Multi-page PDF or SVG: one page per list entry</div>
+      <div class="func"><code><a href="../reference/display/#multi-page-pdf-postscript-and-svg-export">export</a>([shape, ...], "out.pdf")</code></div>
+      <div>Multi-page PDF, PostScript or SVG: one page per list entry</div>
       <div><code>export([square(5), circle(3)], "sheets.pdf")</code></div>
 
       <div class="func"><code><a href="../reference/display/#render">render</a>(obj, convexity)</code></div>

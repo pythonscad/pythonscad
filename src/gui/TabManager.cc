@@ -115,20 +115,11 @@ QString normalizedSessionFilepathForJson(const QString& filepath)
 
 QString exportFormatIdentifier(FileFormat format)
 {
-#ifdef ENABLE_CGAL
-  if (format == FileFormat::PS) return QStringLiteral("ps");
-#endif
   return QString::fromStdString(fileformat::info(format).identifier);
 }
 
 bool exportFormatFromIdentifier(const QString& id, FileFormat& format)
 {
-#ifdef ENABLE_CGAL
-  if (id == QStringLiteral("ps")) {
-    format = FileFormat::PS;
-    return true;
-  }
-#endif
   if (!fileformat::fromIdentifier(id.toStdString(), format)) return false;
 
   // Ignore formats that are compiled out / not offered by the Export UI in this build.
@@ -136,9 +127,7 @@ bool exportFormatFromIdentifier(const QString& id, FileFormat& format)
 #ifdef ENABLE_LIB3MF
   case FileFormat::_3MF:
 #endif
-#ifdef ENABLE_CGAL
   case FileFormat::PS:
-#endif
   case FileFormat::ASCII_STL:
   case FileFormat::BINARY_STL:
   case FileFormat::OBJ:
@@ -527,10 +516,7 @@ bool TabManager::isMissingDesignDocumentPath(const QString& path)
   }
   const QFileInfo fi(path);
   const QString suffix = Importer::effectiveSuffixForOpen(path);
-  if (!Importer::knownFileExtensions.contains(suffix)) {
-    return false;
-  }
-  if (!Importer::knownFileExtensions[suffix].isEmpty()) {
+  if (!Importer::isDesignSuffix(suffix)) {
     return false;
   }
   // Permissive: only rule out a plain directory at the path; other non-files (e.g. some symlinks)
@@ -1206,7 +1192,7 @@ void TabManager::openTabFile(const QString& filename)
   QFileInfo fileinfo(filename);
   const QString absPath = fileinfo.absoluteFilePath();
   const QString suffix = Importer::effectiveSuffixForOpen(filename);
-  if (!Importer::knownFileExtensions.contains(suffix)) {
+  if (!Importer::isDesignSuffix(suffix) && !Importer::isImportSuffix(suffix)) {
     editor->setPlainText("");
     editor->diskBacked = false;
     if (!fileinfo.exists() || !fileinfo.isFile()) {
@@ -1229,13 +1215,16 @@ void TabManager::openTabFile(const QString& filename)
     return;
   }
 
-  const auto cmd = Importer::knownFileExtensions[suffix];
-  if (!cmd.isEmpty()) {
+  if (Importer::isImportSuffix(suffix)) {
     editor->filepath.clear();
     editor->diskBacked = false;
+#ifdef ENABLE_PYTHON
     editor->language = LANG_PYTHON;
+#else
+    editor->language = LANG_SCAD;
+#endif
     editor->languageManuallySet = true;
-    editor->setPlainText(cmd.arg(filename));
+    editor->setPlainText(Importer::importStatement(absPath, editor->language, /*withHeader=*/true));
     refreshDocument();
 
     auto [fname, fpath] = getEditorTabNameWithModifier(editor);

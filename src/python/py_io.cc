@@ -267,7 +267,7 @@ static bool python_export_obj_att_pre_encode()
   return true;
 }
 
-/* export([page1, page2, ...], file) for PDF and SVG. An entry can be a list
+/* export([page1, page2, ...], file) for PDF, PostScript and SVG. An entry can be a list
  * itself, whose objects are unioned on that page. Everything is checked before
  * the file is opened, so that an error never leaves a partial file behind. */
 static PyObject *python_export_pages(PyObject *list, const char *file, FileFormat format)
@@ -295,6 +295,11 @@ static PyObject *python_export_pages(PyObject *list, const char *file, FileForma
     if (format == FileFormat::SVG && geom->getDimension() != 2) {
       PyErr_Format(PyExc_TypeError, "export(): list entry %d is not a 2D object, which SVG requires",
                    number);
+      return nullptr;
+    }
+    if (format == FileFormat::PS && !pages.empty() && geom->getDimension() != pages[0]->getDimension()) {
+      PyErr_SetString(PyExc_TypeError,
+                      "export(): 2D and 3D objects cannot be mixed in one PostScript file");
       return nullptr;
     }
     pages.push_back(std::move(geom));

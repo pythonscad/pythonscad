@@ -107,6 +107,7 @@ Containers& containers()
     add_item(*containers, {FileFormat::PNG, "png", "png", "PNG"});
     add_item(*containers, {FileFormat::PDF, "pdf", "pdf", "PDF"});
     add_item(*containers, {FileFormat::POV, "pov", "pov", "POV"});
+    add_item(*containers, {FileFormat::PS, "ps", "ps", "PostScript"});
 
     // Alias
     containers->identifierToInfo["stl"] = containers->identifierToInfo["asciistl"];
@@ -185,7 +186,13 @@ bool is3D(FileFormat format)
 bool is2D(FileFormat format)
 {
   return format == FileFormat::DXF || format == FileFormat::SVG || format == FileFormat::PDF ||
-         format == FileFormat::GCODE || format == FileFormat::CDR;
+         format == FileFormat::GCODE || format == FileFormat::CDR || format == FileFormat::PS;
+}
+
+unsigned int requiredDimension(FileFormat format)
+{
+  if (is2D(format) == is3D(format)) return 0;
+  return is3D(format) ? 3 : 2;
 }
 
 }  // namespace fileformat
@@ -209,7 +216,8 @@ ExportInfo createExportInfo(const FileFormat& format, const FileFormatInfo& info
     exportInfo.options3mf = Export3mfOptions::withOptions(cmdLineOptions);
   } else if (format == FileFormat::PDF) {
     exportInfo.optionsPdf = ExportPdfOptions::withOptions(cmdLineOptions);
-  } else if (format == FileFormat::SVG) {
+  } else if (format == FileFormat::SVG || format == FileFormat::PS) {
+    // PostScript draws 2D objects with the same options as SVG
     exportInfo.optionsSvg = ExportSvgOptions::withOptions(cmdLineOptions);
   } else if (format == FileFormat::GCODE) {
     exportInfo.optionsGcode = ExportGcodeOptions::withOptions(cmdLineOptions);
@@ -288,10 +296,10 @@ static void exportGeometry(const std::shared_ptr<const Geometry>& root_geom, std
   case FileFormat::POV:        export_pov(root_geom, output, exportInfo); break;
   case FileFormat::STEP:       export_step(root_geom, output, exportInfo); break;
   case FileFormat::GCODE:      export_gcode(root_geom, output, exportInfo); break;
+  case FileFormat::PS:         export_ps(root_geom, output, exportInfo); break;
 #ifdef ENABLE_CGAL
   case FileFormat::NEFDBG: export_nefdbg(root_geom, output); break;
   case FileFormat::NEF3:   export_nef3(root_geom, output); break;
-  case FileFormat::PS:     export_ps(root_geom, output); break;
 #endif
   default: assert(false && "Unknown file format");
   }
@@ -305,7 +313,7 @@ static void exportFile(const std::shared_ptr<const Geometry>& root_geom, std::os
 
 bool supportsPages(FileFormat format)
 {
-  return format == FileFormat::SVG || format == FileFormat::PDF;
+  return format == FileFormat::SVG || format == FileFormat::PDF || format == FileFormat::PS;
 }
 
 static void exportFile(const ExportPages& pages, std::ostream& output, const ExportInfo& exportInfo)
@@ -314,6 +322,7 @@ static void exportFile(const ExportPages& pages, std::ostream& output, const Exp
     switch (exportInfo.format) {
     case FileFormat::SVG: export_svg(pages, output, exportInfo); break;
     case FileFormat::PDF: export_pdf(pages, output, exportInfo); break;
+    case FileFormat::PS:  export_ps(pages, output, exportInfo); break;
     default:              assert(false && "File format has no pages");
     }
   });

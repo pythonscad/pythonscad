@@ -40,6 +40,14 @@ std::vector<SettingsEntryEnum<std::string>::Item> createFileFormatItems(std::vec
   return items;
 }
 
+// The formats to hand over to a 3D printer or slicer: PostScript unfolds a model to paper.
+std::vector<FileFormat> printing3DFormats()
+{
+  auto formats = fileformat::all3D();
+  formats.erase(std::remove(formats.begin(), formats.end(), FileFormat::PS), formats.end());
+  return formats;
+}
+
 std::vector<SettingsEntryEnum<std::string>::Item> axisValues()
 {
   std::vector<SettingsEntryEnum<std::string>::Item> output;
@@ -228,7 +236,7 @@ SettingsEntryBool Settings::enableRemotePrintServices("printing", "enableRemoteP
 SettingsEntryBool Settings::printServiceAlwaysShowDialog("printing", "always-show-dialog", false);
 SettingsEntryString Settings::printServiceName("printing", "printServiceName", "");
 SettingsEntryEnum<std::string> Settings::printServiceFileFormat(
-  "printing", "printServiceFileFormat", createFileFormatItems(fileformat::all3D()),
+  "printing", "printServiceFileFormat", createFileFormatItems(printing3DFormats()),
   fileformat::info(FileFormat::ASCII_STL).description);
 SettingsEntryEnum<std::string> Settings::singleInstanceOpenMode(
   "advanced", "singleInstanceOpenMode",
@@ -262,7 +270,7 @@ SettingsEntryEnum<std::string> Settings::octoPrintFileFormat(
 SettingsEntryString Settings::localAppExecutable("printing", "localAppExecutable", "");
 SettingsEntryString Settings::localAppTempDir("printing", "localAppTempDir", "");
 SettingsEntryEnum<std::string> Settings::localAppFileFormat(
-  "printing", "localAppFileFormat", createFileFormatItems(fileformat::all3D()),
+  "printing", "localAppFileFormat", createFileFormatItems(printing3DFormats()),
   fileformat::info(FileFormat::ASCII_STL).description);
 SettingsEntryList<LocalAppParameter> Settings::localAppParameterList("printing",
                                                                      "localAppParameterList");

@@ -223,6 +223,33 @@
       <string>&amp;Examples</string>
      </property>
     </widget>
+    <widget class="QMenu" name="menuImport">
+     <property name="title">
+      <string>&amp;Import</string>
+     </property>
+    </widget>
+    <widget class="QMenu" name="menuExportFormat">
+     <property name="title">
+      <string>Export to &amp;format</string>
+     </property>
+     <addaction name="fileActionExport3MF"/>
+     <addaction name="fileActionExportBinarySTL"/>
+     <addaction name="fileActionExportAsciiSTL"/>
+     <addaction name="fileActionExportSTP"/>
+     <addaction name="fileActionExportOBJ"/>
+     <addaction name="fileActionExportOFF"/>
+     <addaction name="fileActionExportWRL"/>
+     <addaction name="fileActionExportPOV"/>
+     <addaction name="separator"/>
+     <addaction name="fileActionExportSVG"/>
+     <addaction name="fileActionExportDXF"/>
+     <addaction name="fileActionExportPDF"/>
+     <addaction name="fileActionExportGCode"/>
+     <addaction name="separator"/>
+     <addaction name="fileActionExportPS"/>
+     <addaction name="fileActionExportCSG"/>
+     <addaction name="fileActionExportImage"/>
+    </widget>
     <widget class="QMenu" name="menuPython">
      <property name="title">
       <string>Python</string>
@@ -253,8 +280,10 @@
     <addaction name="fileActionSaveACopy"/>
     <addaction name="fileActionSaveAll"/>
     <addaction name="separator"/>
+    <addaction name="menuImport"/>
     <addaction name="fileActionExport"/>
     <addaction name="fileActionExportAs"/>
+    <addaction name="menuExportFormat"/>
     <addaction name="separator"/>
     <addaction name="menuPython"/>
     <addaction name="separator"/>
@@ -1181,12 +1210,12 @@
     <string>Export as &amp;WRL...</string>
    </property>
   </action>
-  <action name="fileActionExportFoldable">
+  <action name="fileActionExportPS">
    <property name="icon">
     <iconset theme="chokusen-export-ps"/>
    </property>
    <property name="text">
-    <string>Export as &amp;Foldable PS...</string>
+    <string>Export as Post&amp;Script...</string>
    </property>
   </action>
   <action name="fileActionExportSTP">
