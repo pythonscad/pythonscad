@@ -23,11 +23,20 @@ concurrency:
 
 jobs:
   pick_runner:
-    # Prefer the project's self-hosted Apple Silicon runner when it is
-    # online and idle; otherwise fall back to the GitHub-hosted image.
-    # Fork PRs never run on the self-hosted runner. RUNNER_STATUS_TOKEN is a
-    # fine-grained PAT with "Administration: read" on this repository only;
-    # when it is missing or invalid, the hosted runner is used.
+    # Use the project's self-hosted Apple Silicon runner unless it is known to
+    # be offline. A busy runner is still the right choice: the job waits in its
+    # queue (up to 24 hours) and then runs, whereas GitHub-hosted macOS arm64
+    # jobs are often dropped after 15 minutes without ever getting a machine.
+    #
+    # Fork PRs get no secrets, so the runner status cannot be queried for them;
+    # they always queue for the self-hosted runner. What protects that machine
+    # is the repository setting "Require approval for all external
+    # contributors", not this job: a fork PR can edit this file. Review the
+    # diff, including .github/, before approving a run.
+    #
+    # RUNNER_STATUS_TOKEN is a fine-grained PAT with "Administration: read" on
+    # this repository only. If it is missing or expired, the self-hosted runner
+    # is used and the job prints a warning.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -40,21 +49,29 @@ jobs:
         REPO: ${{ github.repository }}
         IS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       run: |
+        pick() {
+          echo "Using $1: $2"
+          echo "runner=$1" >> "$GITHUB_OUTPUT"
+          exit 0
+        }
         hosted='"macos-26"'
         self_hosted='["self-hosted","macOS","ARM64"]'
-        if [ "$IS_FORK" = "true" ] || [ -z "$GH_TOKEN" ]; then
-          echo "runner=$hosted" >> "$GITHUB_OUTPUT"
-          exit 0
+        if [ "$REPO" != "pythonscad/pythonscad" ]; then
+          pick "$hosted" "the self-hosted runner only serves pythonscad/pythonscad"
         fi
-        free=$(gh api "repos/$REPO/actions/runners" --jq \
-          '[.runners[] | select(.status == "online" and .busy == false
-            and ([.labels[].name] | index("macOS") and index("ARM64")))] | length' \
-          2>/dev/null || echo 0)
-        if [ "${free:-0}" -gt 0 ]; then
-          echo "runner=$self_hosted" >> "$GITHUB_OUTPUT"
-        else
-          echo "runner=$hosted" >> "$GITHUB_OUTPUT"
+        if [ "$IS_FORK" = "true" ]; then
+          pick "$self_hosted" "fork PR, runner status not available"
         fi
+        if ! online=$(gh api "repos/$REPO/actions/runners" --jq \
+          '[.runners[] | select(.status == "online"
+            and ([.labels[].name] | index("macOS") and index("ARM64")))] | length'); then
+          echo "::warning::Cannot query the runner status; check RUNNER_STATUS_TOKEN."
+          pick "$self_hosted" "runner status unknown"
+        fi
+        if [ "$online" -gt 0 ]; then
+          pick "$self_hosted" "runner is online (the job queues if it is busy)"
+        fi
+        pick "$hosted" "self-hosted runner is offline"
 
   build_and_test:
     needs: pick_runner
