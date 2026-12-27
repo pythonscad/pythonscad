@@ -3889,6 +3889,7 @@ bool MainWindow::canExport(unsigned int dim)
 void MainWindow::clearPendingAfterRender()
 {
   pendingAfterRender_ = PendingAfterRender::None;
+  pendingExportFormat_.reset();
   pendingAfterRenderEditor_ = nullptr;
   approvedGeometrySourceEditor_ = nullptr;
   approvedGeometryTargetEditor_ = nullptr;
@@ -3909,6 +3910,7 @@ void MainWindow::startRenderThenContinue()
 void MainWindow::runPendingAfterRender()
 {
   const auto pending = pendingAfterRender_;
+  const auto exportFormat = pendingExportFormat_;
   EditorInterface *const editor = pendingAfterRenderEditor_;
   clearPendingAfterRender();
 
@@ -3925,10 +3927,13 @@ void MainWindow::runPendingAfterRender()
   }
 
   switch (pending) {
-  case PendingAfterRender::Export:   actionExport(); break;
-  case PendingAfterRender::ExportAs: actionExportAs(); break;
-  case PendingAfterRender::Print3D:  on_designAction3DPrint_triggered(); break;
-  case PendingAfterRender::None:     break;
+  case PendingAfterRender::Export: actionExport(); break;
+  case PendingAfterRender::ExportAs:
+    if (exportFormat) actionExportFileFormat(static_cast<int>(*exportFormat));
+    else actionExportAs();
+    break;
+  case PendingAfterRender::Print3D: on_designAction3DPrint_triggered(); break;
+  case PendingAfterRender::None:    break;
   }
 }
 
@@ -4294,7 +4299,8 @@ bool MainWindow::performRememberedExport(bool checkPreconditions)
   return true;
 }
 
-bool MainWindow::runExportAsDialogFlow(bool checkPreconditions)
+bool MainWindow::runExportAsDialogFlow(bool checkPreconditions,
+                                       std::optional<FileFormat> requestedFormat)
 {
   if (GuiLocker::isLocked()) return false;
   const GuiLocker lock;
@@ -4310,7 +4316,17 @@ bool MainWindow::runExportAsDialogFlow(bool checkPreconditions)
 
   QString directory = exportStartDirectory();
   QString selectedFilter = byExt;
-  QString suggestedName = QString("%1.%2").arg(defaultExportBasename(), defaultExportSuffix());
+  QString defaultSuffix = defaultExportSuffix();
+  if (requestedFormat) {
+    for (const auto& choice : choices) {
+      if (choice.format == *requestedFormat) {
+        selectedFilter = choice.filter;
+        defaultSuffix = QString::fromStdString(fileFormatInfoFor(choice.format).suffix);
+        break;
+      }
+    }
+  }
+  QString suggestedName = QString("%1.%2").arg(defaultExportBasename(), defaultSuffix);
 
   while (true) {
     QFileDialog dialog(this, _("Export"));
@@ -4323,7 +4339,7 @@ bool MainWindow::runExportAsDialogFlow(bool checkPreconditions)
     dialog.setDirectory(directory);
     dialog.selectFile(suggestedName);
     // Matches design-save dialogs: Qt appends this when the user omits a suffix.
-    dialog.setDefaultSuffix(defaultExportSuffix());
+    dialog.setDefaultSuffix(defaultSuffix);
 
     if (dialog.exec() != QDialog::Accepted) return false;
 
@@ -4379,7 +4395,10 @@ bool MainWindow::runExportAsDialogFlow(bool checkPreconditions)
       }
     }
 
-    if (!confirmExportFormat(format)) {
+    // The requested format was already confirmed by the caller. Only check again
+    // when the user switched to another one, and resume with that one after F6.
+    if (requestedFormat && format != *requestedFormat) pendingExportFormat_ = format;
+    if (format != requestedFormat && !confirmExportFormat(format)) {
       // Render-and-Export keeps the operation pending. Stop this dialog now;
       // actionRenderDone() will resume it after F6.
       if (pendingAfterRender_ != PendingAfterRender::None) return false;
@@ -4469,10 +4488,24 @@ void MainWindow::on_fileActionExportAs_triggered()
 
 void MainWindow::actionExportFileFormat(int fmt)
 {
-  // Kept for toolbar preference icon lookup / any remaining format actions.
-  // Prefer the unified Export / Export as flow.
-  Q_UNUSED(fmt);
-  actionExportAs();
+  // File > Export to format: same flow as Export as…, with the format preselected.
+  if (GuiLocker::isLocked()) return;
+  const auto format = static_cast<FileFormat>(fmt);
+  pendingAfterRender_ = PendingAfterRender::ExportAs;
+  pendingExportFormat_ = format;
+  // The format is known here, so check exactly what it needs (CSG and PNG work without F6).
+  if (!confirmExportFormat(format)) return;
+
+  // "Export Previous" clears the pending state; set it again for the dialog.
+  pendingAfterRender_ = PendingAfterRender::ExportAs;
+  pendingExportFormat_ = format;
+  if (!runExportAsDialogFlow(/*checkPreconditions=*/false, format)) {
+    if (!pendingAfterRenderEditor_ && pendingAfterRender_ == PendingAfterRender::ExportAs) {
+      clearPendingAfterRender();
+    }
+    return;
+  }
+  clearPendingAfterRender();
 }
 
 void MainWindow::on_editActionCopy_triggered()
@@ -5931,6 +5964,9 @@ void MainWindow::setupMenusAndActions()
 
 #ifndef ENABLE_LIB3MF
   this->fileActionExport3MF->setVisible(false);
+#endif
+#ifndef ENABLE_CGAL
+  this->fileActionExportFoldable->setVisible(false);
 #endif
 
   //

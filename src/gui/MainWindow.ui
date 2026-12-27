@@ -223,6 +223,28 @@
       <string>&amp;Examples</string>
      </property>
     </widget>
+    <widget class="QMenu" name="menuExportFormat">
+     <property name="title">
+      <string>Export to &amp;format</string>
+     </property>
+     <addaction name="fileActionExport3MF"/>
+     <addaction name="fileActionExportBinarySTL"/>
+     <addaction name="fileActionExportAsciiSTL"/>
+     <addaction name="fileActionExportSTP"/>
+     <addaction name="fileActionExportOBJ"/>
+     <addaction name="fileActionExportOFF"/>
+     <addaction name="fileActionExportWRL"/>
+     <addaction name="fileActionExportPOV"/>
+     <addaction name="separator"/>
+     <addaction name="fileActionExportSVG"/>
+     <addaction name="fileActionExportDXF"/>
+     <addaction name="fileActionExportPDF"/>
+     <addaction name="fileActionExportGCode"/>
+     <addaction name="separator"/>
+     <addaction name="fileActionExportFoldable"/>
+     <addaction name="fileActionExportCSG"/>
+     <addaction name="fileActionExportImage"/>
+    </widget>
     <widget class="QMenu" name="menuPython">
      <property name="title">
       <string>Python</string>
@@ -255,6 +277,7 @@
     <addaction name="separator"/>
     <addaction name="fileActionExport"/>
     <addaction name="fileActionExportAs"/>
+    <addaction name="menuExportFormat"/>
     <addaction name="separator"/>
     <addaction name="menuPython"/>
     <addaction name="separator"/>

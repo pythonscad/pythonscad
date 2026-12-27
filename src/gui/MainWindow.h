@@ -29,6 +29,7 @@
 #include <ctime>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -304,7 +305,10 @@ private:
   bool writeExportFile(const QString& filename, FileFormat format, ExportInfo& exportInfo);
   void rememberSuccessfulExport(const QString& filename, FileFormat format,
                                 const ExportInfo& exportInfo);
-  bool runExportAsDialogFlow(bool checkPreconditions = true);
+  /// With requestedFormat, the save-as dialog opens with that format preselected. The caller must
+  /// have validated it with confirmExportFormat(), so it is not checked again.
+  bool runExportAsDialogFlow(bool checkPreconditions = true,
+                             std::optional<FileFormat> requestedFormat = std::nullopt);
   bool performRememberedExport(bool checkPreconditions = true);
 
   LibraryInfoDialog *libraryInfoDialog{nullptr};
@@ -584,6 +588,8 @@ private:
   inline static QString lastExportDirectory;
   enum class PendingAfterRender { None, Export, ExportAs, Print3D };
   PendingAfterRender pendingAfterRender_{PendingAfterRender::None};
+  /// Format picked in File > Export to format; kept so Render-and-Export resumes with it.
+  std::optional<FileFormat> pendingExportFormat_;
   /// Tab that started Render-and-Export/Print; restored before resuming.
   EditorInterface *pendingAfterRenderEditor_{nullptr};
   /// Cross-tab geometry ownership acknowledged for the current export action.
