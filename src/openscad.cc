@@ -218,7 +218,7 @@ bool useGUI()
 bool checkAndExport(const std::shared_ptr<const Geometry>& root_geom, unsigned dimensions,
                     ExportInfo& exportInfo, const bool is_stdout, const std::string& filename)
 {
-  if (root_geom->getDimension() != dimensions) {
+  if (dimensions > 0 && root_geom->getDimension() != dimensions) {
     LOG(message_group::Error, "Current top level object is not a %1$dD object.", dimensions);
     return false;
   }
@@ -546,10 +546,11 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
     }
 
     const std::string input_filename = cmd.is_stdin ? "<stdin>" : cmd.filename;
-    const int dim = fileformat::is3D(export_format) ? 3 : fileformat::is2D(export_format) ? 2 : 0;
+    const bool isGeometryFormat = fileformat::is3D(export_format) || fileformat::is2D(export_format);
+    const unsigned dim = fileformat::requiredDimension(export_format);
     ExportInfo exportInfo = createExportInfo(export_format, fileformat::info(export_format),
                                              input_filename, &cmd.camera, cmd.exportOptions);
-    if (dim > 0 && !checkAndExport(root_geom, dim, exportInfo, cmd.is_stdout, filename_str)) {
+    if (isGeometryFormat && !checkAndExport(root_geom, dim, exportInfo, cmd.is_stdout, filename_str)) {
       return 1;
     }
 
@@ -1046,8 +1047,8 @@ int openscad_main(int argc, char **argv)
       "default so asciistl should be explicitly specified in scripts when needed.\n")
     ("o,o", po::value<std::vector<std::string>>(),
       "output specified file instead of running the GUI. The file extension specifies the type: stl, "
-      "off, obj, wrl, 3mf, csg, dxf, svg, pdf, png, echo, ast, term, nef3, nefdbg, param, pov. May be "
-      "used multiple times for different exports. Use '-' for stdout.\n")
+      "off, obj, wrl, 3mf, csg, dxf, svg, pdf, ps, png, echo, ast, term, nef3, nefdbg, param, pov. May "
+      "be used multiple times for different exports. Use '-' for stdout.\n")
     ("O,O", po::value<std::vector<std::string>>(),
       "pass settings value to the file export using the format section/key=value, e.g "
       "export-pdf/paper-size=a3. Use --help-export to list all available settings.")

@@ -301,7 +301,6 @@ private:
   QString exportStartDirectory() const;
   QString defaultExportBasename() const;
   QString defaultExportSuffix() const;
-  FileFormatInfo fileFormatInfoFor(FileFormat format) const;
   bool promptExportOptions(FileFormat format, ExportInfo& exportInfo);
   bool confirmExportPreconditions();
   bool confirmExportFormat(FileFormat format);

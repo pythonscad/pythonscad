@@ -71,6 +71,8 @@ const std::string& toSuffix(FileFormat format);
 bool canPreview(FileFormat format);
 bool is3D(FileFormat format);
 bool is2D(FileFormat format);
+// The dimension an object needs for this format, 0 if it is not limited to one (e.g. PostScript).
+unsigned int requiredDimension(FileFormat format);
 
 }  // namespace fileformat
 
@@ -371,7 +373,7 @@ bool exportFileByName(const std::shared_ptr<const class Geometry>& root_geom,
                       const std::string& filename, const ExportInfo& exportInfo);
 // The pages of a document. None of them may be empty.
 using ExportPages = std::vector<std::shared_ptr<const Geometry>>;
-// True for the formats which can hold several pages: PDF and SVG.
+// True for the formats which can hold several pages: PDF, PostScript and SVG.
 bool supportsPages(FileFormat format);
 bool exportFileByName(const ExportPages& pages, const std::string& filename,
                       const ExportInfo& exportInfo);
@@ -386,7 +388,11 @@ void export_off(const std::shared_ptr<const Geometry>& geom, std::ostream& outpu
                 const ExportInfo& exportInfo);
 void export_wrl(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
                 const ExportInfo& exportInfo);
-void export_ps(const std::shared_ptr<const Geometry>& geom, std::ostream& output);
+// 2D objects become printable pages, 3D objects are unfolded to paper models.
+void export_ps(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
+               const ExportInfo& exportInfo);
+// The pages must be all 2D or all 3D.
+void export_ps(const ExportPages& pages, std::ostream& output, const ExportInfo& exportInfo);
 void export_dxf(const std::shared_ptr<const Geometry>& geom, std::ostream& output);
 void export_svg(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
                 const ExportInfo& exportInfo);

@@ -115,20 +115,11 @@ QString normalizedSessionFilepathForJson(const QString& filepath)
 
 QString exportFormatIdentifier(FileFormat format)
 {
-#ifdef ENABLE_CGAL
-  if (format == FileFormat::PS) return QStringLiteral("ps");
-#endif
   return QString::fromStdString(fileformat::info(format).identifier);
 }
 
 bool exportFormatFromIdentifier(const QString& id, FileFormat& format)
 {
-#ifdef ENABLE_CGAL
-  if (id == QStringLiteral("ps")) {
-    format = FileFormat::PS;
-    return true;
-  }
-#endif
   if (!fileformat::fromIdentifier(id.toStdString(), format)) return false;
 
   // Ignore formats that are compiled out / not offered by the Export UI in this build.
@@ -136,9 +127,7 @@ bool exportFormatFromIdentifier(const QString& id, FileFormat& format)
 #ifdef ENABLE_LIB3MF
   case FileFormat::_3MF:
 #endif
-#ifdef ENABLE_CGAL
   case FileFormat::PS:
-#endif
   case FileFormat::ASCII_STL:
   case FileFormat::BINARY_STL:
   case FileFormat::OBJ:

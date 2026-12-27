@@ -69,7 +69,7 @@ preview (and CLI echo/PNG without `--render`) it is a no-op, so use
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `obj` | object, list or dict | Object to export, a list of objects for multi-page PDF / SVG, or a dict of `{"name": solid}` for multi-object 3MF |
+| `obj` | object, list or dict | Object to export, a list of objects for multi-page PDF / PostScript / SVG, or a dict of `{"name": solid}` for multi-object 3MF |
 | `file` | string | Output file path (format determined by extension) |
 
 **Examples:**
@@ -126,9 +126,21 @@ This is a lower-level form that can be used with
 prefer `exporter.export(single_file="model.3mf")`; it computes the
 cumulative-difference split and writes the named parts into one 3MF file.
 
-### Multi-page PDF and SVG export
+### PostScript export
 
-Passing a `list` with a `.pdf` or `.svg` file name writes one page per
+The `.ps` format fits what you give it:
+
+* **2D objects** become printable pages in true size (1 unit = 1 mm). Each
+  drawing is centered on the smallest paper from A4 to A0 it fits on, in
+  portrait or landscape. A larger drawing gets a page of its own size.
+  Fill and stroke follow the SVG export options, on the command line for
+  example `-O export-svg/fill=true`.
+* **3D objects** are unfolded to a paper model: A4 sheets to cut out, fold
+  and glue.
+
+### Multi-page PDF, PostScript and SVG export
+
+Passing a `list` with a `.pdf`, `.ps` or `.svg` file name writes one page per
 entry into a single document:
 
 === "Python"
@@ -140,12 +152,16 @@ entry into a single document:
     side  = square([30, 50])
     lid   = circle(r=20)
     export([front, side, lid], "sheets.pdf")
+    export([front, side, lid], "sheets.ps")
     export([front, side, lid], "sheets.svg")
     ```
 
 * **PDF:** each page is centered on its own. With the orientation setting
   "Auto" it also picks its own orientation. 3D objects are unfolded to paper models as usual and can
   take several pages.
+* **PostScript:** paper size and orientation are chosen for each page. With
+  3D objects, every entry is unfolded on sheets of its own. 2D and 3D
+  objects in one list raise `TypeError`.
 * **SVG:** 2D objects only, anything else raises `TypeError`. SVG has no
   pages of its own, so the pages are written the way Inkscape 1.2 and
   newer does it. Programs without support for these pages, such as web

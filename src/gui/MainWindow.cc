@@ -3945,11 +3945,6 @@ struct ExportFormatChoice {
   QString filter;  // Qt name-filter string
 };
 
-FileFormatInfo foldablePsInfo()
-{
-  return {FileFormat::PS, "ps", "ps", "Foldable PS"};
-}
-
 QString formatFilterLabel(const FileFormatInfo& info)
 {
   // Native dialogs parse filters as "Description (*.ext)". Nested parentheses
@@ -3975,21 +3970,18 @@ std::vector<ExportFormatChoice> buildExportFormatChoices()
 {
   std::vector<ExportFormatChoice> choices;
   const std::vector<FileFormat> menuOrder = {
-    FileFormat::ASCII_STL, FileFormat::BINARY_STL, FileFormat::OBJ, FileFormat::POV, FileFormat::OFF,
-    FileFormat::WRL,
-#ifdef ENABLE_CGAL
-    FileFormat::PS,
-#endif
-    FileFormat::STEP,      FileFormat::GCODE,
+    FileFormat::ASCII_STL, FileFormat::BINARY_STL, FileFormat::OBJ,  FileFormat::POV,
+    FileFormat::OFF,       FileFormat::WRL,        FileFormat::STEP, FileFormat::GCODE,
 #ifdef ENABLE_LIB3MF
     FileFormat::_3MF,
 #endif
-    FileFormat::DXF,       FileFormat::SVG,        FileFormat::CSG, FileFormat::PDF, FileFormat::PNG,
+    FileFormat::DXF,       FileFormat::SVG,        FileFormat::PS,   FileFormat::CSG,
+    FileFormat::PDF,       FileFormat::PNG,
   };
 
   for (FileFormat format : menuOrder) {
-    FileFormatInfo info = (format == FileFormat::PS) ? foldablePsInfo() : fileformat::info(format);
-    if (format != FileFormat::PS && info.identifier.empty()) continue;
+    const FileFormatInfo& info = fileformat::info(format);
+    if (info.identifier.empty()) continue;
     choices.push_back({format, formatFilterLabel(info)});
   }
   return choices;
@@ -4013,13 +4005,6 @@ bool resolveExportFormatFromSuffix(const QString& suffix, FileFormat& format)
 {
   const QString s = suffix.toLower();
   if (s.isEmpty()) return false;
-#ifdef ENABLE_CGAL
-  // Foldable PS is not in the standard fileformat registry identifier map.
-  if (s == QStringLiteral("ps")) {
-    format = FileFormat::PS;
-    return true;
-  }
-#endif
   // Only accept identifiers that are actually offered in this build's Export UI.
   if (fileformat::fromIdentifier(s.toStdString(), format) && isGuiExportFormat(format)) return true;
 
@@ -4027,8 +4012,7 @@ bool resolveExportFormatFromSuffix(const QString& suffix, FileFormat& format)
   // Prefer ASCII STL when both STL variants share the suffix.
   for (const auto& choice : buildExportFormatChoices()) {
     if (choice.format == FileFormat::BINARY_STL) continue;
-    const FileFormatInfo info =
-      (choice.format == FileFormat::PS) ? foldablePsInfo() : fileformat::info(choice.format);
+    const FileFormatInfo& info = fileformat::info(choice.format);
     if (QString::fromStdString(info.suffix).toLower() == s) {
       format = choice.format;
       return true;
@@ -4075,14 +4059,7 @@ QString MainWindow::defaultExportSuffix() const
       format = FileFormat::ASCII_STL;
     }
   }
-  if (format == FileFormat::PS) return QStringLiteral("ps");
   return QString::fromStdString(fileformat::toSuffix(format));
-}
-
-FileFormatInfo MainWindow::fileFormatInfoFor(FileFormat format) const
-{
-  if (format == FileFormat::PS) return foldablePsInfo();
-  return fileformat::info(format);
 }
 
 void MainWindow::updateExportMenuText()
@@ -4129,8 +4106,13 @@ bool MainWindow::promptExportOptions(FileFormat format, ExportInfo& exportInfo)
     exportInfo.options3mf = dialog.getOptions();
     return true;
   }
+  case FileFormat::PS:
+    // Only 2D objects are drawn with these options, 3D objects are unfolded.
+    if (rootGeom && rootGeom->getDimension() != 2) return true;
+    [[fallthrough]];
   case FileFormat::SVG: {
     ExportSvgDialog dialog;
+    if (format == FileFormat::PS) dialog.setWindowTitle(_("Export PostScript Options"));
     if (dialog.exec() == QDialog::Rejected) return false;
     exportInfo.optionsSvg = std::make_shared<ExportSvgOptions>(dialog.getOptions());
     return true;
@@ -4195,9 +4177,7 @@ bool MainWindow::confirmExportFormat(FileFormat format)
     return true;
   }
 
-  unsigned int dim = 0;
-  if (fileformat::is3D(format) || format == FileFormat::PS) dim = 3;
-  else if (fileformat::is2D(format)) dim = 2;
+  const unsigned int dim = fileformat::requiredDimension(format);
 
   if (!rootGeom) {
     // Save-as already chose a mesh format — offer render, then reopen Export as…
@@ -4285,7 +4265,7 @@ bool MainWindow::performRememberedExport(bool checkPreconditions)
   const auto& remembered = *activeEditor->lastExport;
   if (checkPreconditions && !confirmExportFormat(remembered.format)) return false;
 
-  const FileFormatInfo info = fileFormatInfoFor(remembered.format);
+  const FileFormatInfo info = fileformat::info(remembered.format);
   ExportInfo exportInfo =
     createExportInfo(remembered.format, info, activeEditor->filepath.toStdString(), &qglview->cam, {});
   // Keep createExportInfo() defaults when a session restore omitted options.
@@ -4322,7 +4302,7 @@ bool MainWindow::runExportAsDialogFlow(bool checkPreconditions,
     for (const auto& choice : choices) {
       if (choice.format == *requestedFormat) {
         selectedFilter = choice.filter;
-        defaultSuffix = QString::fromStdString(fileFormatInfoFor(choice.format).suffix);
+        defaultSuffix = QString::fromStdString(fileformat::info(choice.format).suffix);
         break;
       }
     }
@@ -4380,7 +4360,7 @@ bool MainWindow::runExportAsDialogFlow(bool checkPreconditions,
       }
       // Named filter: ensure the filename uses that format's suffix (setDefaultSuffix
       // only helps when the native dialog honors it; enforce after accept).
-      const QString expectedSuffix = QString::fromStdString(fileFormatInfoFor(format).suffix);
+      const QString expectedSuffix = QString::fromStdString(fileformat::info(format).suffix);
       const QFileInfo fi(filename);
       if (fi.suffix().compare(expectedSuffix, Qt::CaseInsensitive) != 0) {
         filename = fi.dir().filePath(fi.completeBaseName() + QLatin1Char('.') + expectedSuffix);
@@ -4409,7 +4389,7 @@ bool MainWindow::runExportAsDialogFlow(bool checkPreconditions,
       continue;
     }
 
-    const FileFormatInfo info = fileFormatInfoFor(format);
+    const FileFormatInfo info = fileformat::info(format);
     ExportInfo exportInfo =
       createExportInfo(format, info, activeEditor->filepath.toStdString(), &qglview->cam, {});
 
@@ -6006,7 +5986,7 @@ void MainWindow::setupMenusAndActions()
   exportMap[FileFormat::OFF] = this->fileActionExportOFF;
   exportMap[FileFormat::WRL] = this->fileActionExportWRL;
   exportMap[FileFormat::POV] = this->fileActionExportPOV;
-  exportMap[FileFormat::PS] = this->fileActionExportFoldable;
+  exportMap[FileFormat::PS] = this->fileActionExportPS;
   exportMap[FileFormat::STEP] = this->fileActionExportSTP;
   exportMap[FileFormat::GCODE] = this->fileActionExportGCode;
   exportMap[FileFormat::DXF] = this->fileActionExportDXF;
@@ -6022,9 +6002,6 @@ void MainWindow::setupMenusAndActions()
 
 #ifndef ENABLE_LIB3MF
   this->fileActionExport3MF->setVisible(false);
-#endif
-#ifndef ENABLE_CGAL
-  this->fileActionExportFoldable->setVisible(false);
 #endif
 
   //

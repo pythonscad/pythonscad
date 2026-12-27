@@ -246,7 +246,7 @@
      <addaction name="fileActionExportPDF"/>
      <addaction name="fileActionExportGCode"/>
      <addaction name="separator"/>
-     <addaction name="fileActionExportFoldable"/>
+     <addaction name="fileActionExportPS"/>
      <addaction name="fileActionExportCSG"/>
      <addaction name="fileActionExportImage"/>
     </widget>
@@ -1210,12 +1210,12 @@
     <string>Export as &amp;WRL...</string>
    </property>
   </action>
-  <action name="fileActionExportFoldable">
+  <action name="fileActionExportPS">
    <property name="icon">
     <iconset theme="chokusen-export-ps"/>
    </property>
    <property name="text">
-    <string>Export as &amp;Foldable PS...</string>
+    <string>Export as Post&amp;Script...</string>
    </property>
   </action>
   <action name="fileActionExportSTP">

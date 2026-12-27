@@ -1517,7 +1517,7 @@ def export(obj: PyOpenSCAD, file: str) -> None:
 def export(obj: Union[list[PyOpenSCAD], list[PyOpenSCADs]], file: str) -> None:
     """Export the result to a file
     file:  output file name, format is automatically detected from suffix
-    when obj is a list, pdf and svg export write one page per entry,
+    when obj is a list, pdf, ps and svg export write one page per entry,
     all other formats write the union of the objects
     """
     ...
