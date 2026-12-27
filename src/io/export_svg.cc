@@ -28,6 +28,7 @@
 #include <memory>
 #include <ostream>
 #include <string>
+#include <vector>
 
 #include "geometry/Geometry.h"
 #include "geometry/PolySet.h"
@@ -140,34 +141,84 @@ static void append_svg(const std::shared_ptr<const Geometry>& geom, std::ostream
   }
 }
 
-void export_svg(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
-                const ExportInfo& exportInfo)
+namespace {
+
+// Bounds of a drawing in SVG coordinates (Y down), rounded outwards to whole units.
+struct SvgBounds {
+  int minx, miny, width, height;
+};
+
+SvgBounds svg_bounds(const Geometry& geom, const ExportInfo& exportInfo)
 {
-  BoundingBox bbox = geom->getBoundingBox();
-  const ExportSvgOptions *options;
+  const BoundingBox bbox = geom.getBoundingBox();
   const ExportSvgOptions defaultSvgOptions;
+  const ExportSvgOptions& options = exportInfo.optionsSvg ? *exportInfo.optionsSvg : defaultSvgOptions;
 
-  if (exportInfo.optionsSvg) {
-    options = exportInfo.optionsSvg.get();
-  } else {
-    options = &defaultSvgOptions;
-  }
-
-  const double strokePad = options->stroke ? options->strokeWidth / 2.0 : 0.0;
+  const double strokePad = options.stroke ? options.strokeWidth / 2.0 : 0.0;
   const int minx = (int)floor(bbox.min().x() - strokePad);
   const int miny = (int)floor(-bbox.max().y() - strokePad);
   const int maxx = (int)ceil(bbox.max().x() + strokePad);
   const int maxy = (int)ceil(-bbox.min().y() + strokePad);
-  const int width = maxx - minx;
-  const int height = maxy - miny;
+  return {minx, miny, maxx - minx, maxy - miny};
+}
 
+void svg_header(std::ostream& output, const SvgBounds& bounds, const std::string& namespaces = "")
+{
   output << "<?xml version=\"1.0\" standalone=\"no\"?>\n"
          << "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" "
             "\"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n"
-         << "<svg width=\"" << width << "mm\" height=\"" << height << "mm\" viewBox=\"" << minx << " "
-         << miny << " " << width << " " << height
-         << "\" xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\">\n"
+         << "<svg width=\"" << bounds.width << "mm\" height=\"" << bounds.height << "mm\" viewBox=\""
+         << bounds.minx << " " << bounds.miny << " " << bounds.width << " " << bounds.height
+         << "\" xmlns=\"http://www.w3.org/2000/svg\"" << namespaces << " version=\"1.1\">\n"
          << "<title>PythonSCAD Model</title>\n";
+}
+
+}  // namespace
+
+void export_svg(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
+                const ExportInfo& exportInfo)
+{
+  svg_header(output, svg_bounds(*geom, exportInfo));
   append_svg(geom, output, exportInfo);
+  output << "</svg>\n";
+}
+
+/*
+ * SVG itself has no notion of pages, so this uses the multi-page markup of Inkscape (1.2 and newer):
+ * all pages are placed side by side and <inkscape:page> elements tell where each of them is. The
+ * viewBox has to be the first page, as Inkscape takes the page at its origin for the whole viewBox.
+ * Programs without support for pages therefore show the first one only. Each page is also a layer
+ * named page1, page2, ... so that import(..., layer="page2") can read a single one back.
+ */
+void export_svg(const ExportPages& pages, std::ostream& output, const ExportInfo& exportInfo)
+{
+  constexpr int pageGap = 10;
+
+  if (pages.empty()) return;
+  std::vector<SvgBounds> bounds;
+  for (const auto& page : pages) bounds.push_back(svg_bounds(*page, exportInfo));
+
+  svg_header(output, {0, 0, bounds[0].width, bounds[0].height},
+             "\n xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\""
+             "\n xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\"");
+
+  output << "<sodipodi:namedview id=\"namedview\">\n";
+  int x = 0;
+  for (size_t i = 0; i < pages.size(); ++i) {
+    output << "<inkscape:page id=\"page" << i + 1 << "\" x=\"" << x << "\" y=\"0\" width=\""
+           << bounds[i].width << "\" height=\"" << bounds[i].height << "\"/>\n";
+    x += bounds[i].width + pageGap;
+  }
+  output << "</sodipodi:namedview>\n";
+
+  x = 0;
+  for (size_t i = 0; i < pages.size(); ++i) {
+    output << "<g id=\"layer" << i + 1 << "\" inkscape:groupmode=\"layer\" inkscape:label=\"page"
+           << i + 1 << "\" transform=\"translate(" << x - bounds[i].minx << "," << -bounds[i].miny
+           << ")\">\n";
+    append_svg(pages[i], output, exportInfo);
+    output << "</g>\n";
+    x += bounds[i].width + pageGap;
+  }
   output << "</svg>\n";
 }

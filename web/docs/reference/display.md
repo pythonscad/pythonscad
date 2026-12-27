@@ -69,7 +69,7 @@ preview (and CLI echo/PNG without `--render`) it is a no-op, so use
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `obj` | solid or dict | Object to export, or a dict of `{"name": solid}` for multi-object 3MF |
+| `obj` | object, list or dict | Object to export, a list of objects for multi-page PDF / SVG, or a dict of `{"name": solid}` for multi-object 3MF |
 | `file` | string | Output file path (format determined by extension) |
 
 **Examples:**
@@ -125,6 +125,43 @@ This is a lower-level form that can be used with
 `dict(exporter.parts())`. For most multi-tool / multi-color models,
 prefer `exporter.export(single_file="model.3mf")`; it computes the
 cumulative-difference split and writes the named parts into one 3MF file.
+
+### Multi-page PDF and SVG export
+
+Passing a `list` with a `.pdf` or `.svg` file name writes one page per
+entry into a single document:
+
+=== "Python"
+
+    ```python
+    from pythonscad import *
+
+    front = square([80, 50])
+    side  = square([30, 50])
+    lid   = circle(r=20)
+    export([front, side, lid], "sheets.pdf")
+    export([front, side, lid], "sheets.svg")
+    ```
+
+* **PDF:** each page is centered on its own. With the orientation setting
+  "Auto" it also picks its own orientation. 3D objects are unfolded to paper models as usual and can
+  take several pages.
+* **SVG:** 2D objects only, anything else raises `TypeError`. SVG has no
+  pages of its own, so the pages are written the way Inkscape 1.2 and
+  newer does it. Programs without support for these pages, such as web
+  browsers, show only the first one.
+* **Reading an SVG page back:** the pages are also layers named `page1`,
+  `page2`, ..., so `osimport("sheets.svg", layer="page2")` returns only
+  the second one. The drawing keeps its size, but not its original
+  position.
+* **Several objects on one page:** nest them, as in
+  `export([[front, lid], side], "sheets.pdf")`, or union them first.
+  Before pages were supported, a flat list was unioned into one drawing.
+  Other formats such as STL or DXF still do that.
+* **Empty objects** are skipped with a warning and do not count as a page.
+  If all of them are empty, `export()` raises `ValueError`.
+* A list with a single entry gives the same file as exporting that object
+  directly.
 
 ---
 

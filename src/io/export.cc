@@ -257,8 +257,9 @@ static std::vector<Export3mfPartInfo> collect3mfParts(const std::shared_ptr<cons
   return infos;
 }
 
-static void exportFile(const std::shared_ptr<const Geometry>& root_geom, std::ostream& output,
-                       const ExportInfo& exportInfo)
+// Runs an exporter with the stream set up the way all export formats expect it.
+template <typename Exporter>
+static void withExportLocale(std::ostream& output, Exporter&& exporter)
 {
   // Exported files always use '.' as the decimal point, whatever the global C++ locale is.
   const std::locale previous_locale = output.imbue(std::locale::classic());
@@ -268,7 +269,12 @@ static void exportFile(const std::shared_ptr<const Geometry>& root_geom, std::os
   auto restore_locale = sg::make_scope_guard([&]() noexcept {
     if (output.flush().good()) output.imbue(previous_locale);
   });
+  exporter();
+}
 
+static void exportGeometry(const std::shared_ptr<const Geometry>& root_geom, std::ostream& output,
+                           const ExportInfo& exportInfo)
+{
   switch (exportInfo.format) {
   case FileFormat::ASCII_STL:  export_stl(root_geom, output, false); break;
   case FileFormat::BINARY_STL: export_stl(root_geom, output, true); break;
@@ -289,6 +295,28 @@ static void exportFile(const std::shared_ptr<const Geometry>& root_geom, std::os
 #endif
   default: assert(false && "Unknown file format");
   }
+}
+
+static void exportFile(const std::shared_ptr<const Geometry>& root_geom, std::ostream& output,
+                       const ExportInfo& exportInfo)
+{
+  withExportLocale(output, [&]() { exportGeometry(root_geom, output, exportInfo); });
+}
+
+bool supportsPages(FileFormat format)
+{
+  return format == FileFormat::SVG || format == FileFormat::PDF;
+}
+
+static void exportFile(const ExportPages& pages, std::ostream& output, const ExportInfo& exportInfo)
+{
+  withExportLocale(output, [&]() {
+    switch (exportInfo.format) {
+    case FileFormat::SVG: export_svg(pages, output, exportInfo); break;
+    case FileFormat::PDF: export_pdf(pages, output, exportInfo); break;
+    default:              assert(false && "File format has no pages");
+    }
+  });
 }
 
 bool exportFileStdOut(const std::shared_ptr<const Geometry>& root_geom, const ExportInfo& exportInfo)
@@ -323,8 +351,10 @@ bool exportFileStdOut(const std::shared_ptr<const Geometry>& root_geom, const Ex
   return true;
 }
 
-bool exportFileByName(const std::shared_ptr<const Geometry>& root_geom, const std::string& filename,
-                      const ExportInfo& exportInfo)
+// Model is either a single geometry or a list of pages.
+template <typename Model>
+static bool exportModelByName(const Model& model, const std::string& filename,
+                              const ExportInfo& exportInfo)
 {
   std::ios::openmode mode = std::ios::out | std::ios::trunc;
   if (exportInfo.format == FileFormat::_3MF || exportInfo.format == FileFormat::BINARY_STL ||
@@ -339,13 +369,25 @@ bool exportFileByName(const std::shared_ptr<const Geometry>& root_geom, const st
   }
   // The stream doesn't throw: some exporters write through callbacks from C libraries (cairo,
   // lib3mf), so write errors are detected from the stream state instead.
-  exportFile(root_geom, fstream, exportInfo);
+  exportFile(model, fstream, exportInfo);
   fstream.close();
   if (!fstream) {
     LOG(message_group::Error, _("\"%1$s\" write error. (Disk full?)"), filename);
     return false;
   }
   return true;
+}
+
+bool exportFileByName(const std::shared_ptr<const Geometry>& root_geom, const std::string& filename,
+                      const ExportInfo& exportInfo)
+{
+  return exportModelByName(root_geom, filename, exportInfo);
+}
+
+bool exportFileByName(const ExportPages& pages, const std::string& filename,
+                      const ExportInfo& exportInfo)
+{
+  return exportModelByName(pages, filename, exportInfo);
 }
 
 namespace {

@@ -1,0 +1,29 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="32mm" height="22mm" viewBox="0 0 32 22" xmlns="http://www.w3.org/2000/svg"
+ xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+ xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" version="1.1">
+<title>OpenSCAD Model</title>
+<sodipodi:namedview id="namedview">
+<inkscape:page id="page1" x="0" y="0" width="32" height="22"/>
+<inkscape:page id="page2" x="42" y="0" width="12" height="12"/>
+<inkscape:page id="page3" x="64" y="0" width="27" height="42"/>
+</sodipodi:namedview>
+<g id="layer1" inkscape:groupmode="layer" inkscape:label="page1" transform="translate(1,21)">
+<path d="
+M 0,-0 L 30,-0 L 30,-20 L 0,-20 z
+" stroke="black" stroke-width="0.35" fill="none"/>
+</g>
+<g id="layer2" inkscape:groupmode="layer" inkscape:label="page2" transform="translate(-52,-44)">
+<path d="
+M 105,50 L 103.536,46.4645 L 100,45 L 96.4645,46.4645 L 95,50 L 96.4645,53.5355
+ L 100,55 L 103.536,53.5355 z
+" stroke="black" stroke-width="0.35" fill="#ff0000"/>
+</g>
+<g id="layer3" inkscape:groupmode="layer" inkscape:label="page3" transform="translate(70,21)">
+<path d="
+M 5,-0 L 20,-0 L 20,-5 L 5,-5 L 5,-20 L -5,-20
+ L -5,20 L 5,20 z
+" stroke="black" stroke-width="0.35" fill="none"/>
+</g>
+</svg>

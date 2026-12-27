@@ -369,6 +369,12 @@ ExportInfo createExportInfo(const FileFormat& format, const FileFormatInfo& info
 
 bool exportFileByName(const std::shared_ptr<const class Geometry>& root_geom,
                       const std::string& filename, const ExportInfo& exportInfo);
+// The pages of a document. None of them may be empty.
+using ExportPages = std::vector<std::shared_ptr<const Geometry>>;
+// True for the formats which can hold several pages: PDF and SVG.
+bool supportsPages(FileFormat format);
+bool exportFileByName(const ExportPages& pages, const std::string& filename,
+                      const ExportInfo& exportInfo);
 bool exportFileStdOut(const std::shared_ptr<const class Geometry>& root_geom,
                       const ExportInfo& exportInfo);
 
@@ -384,12 +390,15 @@ void export_ps(const std::shared_ptr<const Geometry>& geom, std::ostream& output
 void export_dxf(const std::shared_ptr<const Geometry>& geom, std::ostream& output);
 void export_svg(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
                 const ExportInfo& exportInfo);
+// The pages must be 2D, they are placed side by side.
+void export_svg(const ExportPages& pages, std::ostream& output, const ExportInfo& exportInfo);
 void export_gcode(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
                   const ExportInfo& exportInfo);
 void export_pov(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
                 const ExportInfo& exportInfo);
 void export_pdf(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
                 const ExportInfo& exportInfo);
+void export_pdf(const ExportPages& pages, std::ostream& output, const ExportInfo& exportInfo);
 void export_step(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
                  const ExportInfo& exportInfo);
 void export_nefdbg(const std::shared_ptr<const Geometry>& geom, std::ostream& output);

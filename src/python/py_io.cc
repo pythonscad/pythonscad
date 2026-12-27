@@ -267,6 +267,54 @@ static bool python_export_obj_att_pre_encode()
   return true;
 }
 
+/* export([page1, page2, ...], file) for PDF and SVG. An entry can be a list
+ * itself, whose objects are unioned on that page. Everything is checked before
+ * the file is opened, so that an error never leaves a partial file behind. */
+static PyObject *python_export_pages(PyObject *list, const char *file, FileFormat format)
+{
+  ExportPages pages;
+  for (Py_ssize_t i = 0; i < PyList_Size(list); i++) {
+    const int number = static_cast<int>(i) + 1;
+    PyObject *dict_raw = nullptr;
+    std::shared_ptr<AbstractNode> node = PyOpenSCADObjectToNodeMulti(PyList_GetItem(list, i), &dict_raw);
+    auto dict = py_owned(dict_raw);
+    if (PyErr_Occurred() != nullptr) return nullptr;
+    if (node == nullptr) {
+      PyErr_Format(PyExc_TypeError, "export(): list entry %d is not recognized as an object", number);
+      return nullptr;
+    }
+
+    Tree tree(node, "parent");
+    GeometryEvaluator geomevaluator(tree);
+    std::shared_ptr<const Geometry> geom = geomevaluator.evaluateGeometry(*tree.root(), false);
+    if (geom == nullptr || geom->isEmpty()) {
+      LOG(message_group::Export_Warning, "export(): list entry %1$d is empty, no page written for it.",
+          number);
+      continue;
+    }
+    if (format == FileFormat::SVG && geom->getDimension() != 2) {
+      PyErr_Format(PyExc_TypeError, "export(): list entry %d is not a 2D object, which SVG requires",
+                   number);
+      return nullptr;
+    }
+    pages.push_back(std::move(geom));
+  }
+  if (pages.empty()) {
+    PyErr_SetString(PyExc_ValueError, "export(): all objects are empty, there is nothing to export");
+    return nullptr;
+  }
+
+  Camera camera;
+  camera.viewall = true;
+  camera.autocenter = true;
+  const ExportInfo exportInfo = createExportInfo(format, fileformat::info(format), file, &camera, {});
+  if (!exportFileByName(pages, file, exportInfo)) {
+    PyErr_Format(PyExc_OSError, "export(): failed to write file '%s'", file);
+    return nullptr;
+  }
+  Py_RETURN_NONE;
+}
+
 PyObject *python_export_core(PyObject *obj, char *file)
 {
   if (pythonDryRun || pythonPreview) {
@@ -283,6 +331,11 @@ PyObject *python_export_core(PyObject *obj, char *file)
   FileFormat exportFileFormat = FileFormat::BINARY_STL;
   if (!fileformat::fromIdentifier(suffix, exportFileFormat)) {
     LOG("Invalid suffix %1$s. Defaulting to binary STL.", suffix);
+  }
+
+  /* A list with a single entry stays an ordinary export without page markup. */
+  if (supportsPages(exportFileFormat) && PyList_Check(obj) && PyList_Size(obj) > 1) {
+    return python_export_pages(obj, file, exportFileFormat);
   }
 
   /* Pre-render the OBJ attribute block now (while we hold the GIL
