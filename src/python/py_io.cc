@@ -275,11 +275,7 @@ PyObject *python_export_core(PyObject *obj, char *file)
      * pythonPreview false. */
     Py_RETURN_NONE;
   }
-  std::string filename;
-  if (python_scriptpath.string().size() > 0)
-    filename = lookup_file(file, python_scriptpath.parent_path().u8string());
-  else filename = file;
-  const auto path = fs::path(filename);
+  const auto path = fs::path(file);
   std::string suffix = path.has_extension() ? path.extension().generic_string().substr(1) : "";
   boost::algorithm::to_lower(suffix);
   python_result_obj = obj;
