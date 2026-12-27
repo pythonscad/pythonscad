@@ -1,0 +1,8 @@
+EXPORT-WARNING: export(): list entry 2 is empty, no page written for it.
+EXPORT-WARNING: The drawing is larger than A0, its PostScript page has the size of the drawing.
+media: ['A4', 'A4', 'A3', 'Custom']
+sizes: ['842 595', '595 842', '1191 842', '5669 28']
+foldable: True dashed
+two objects: True
+mixed: TypeError: export(): 2D and 3D objects cannot be mixed in one PostScript file
+leftover: []

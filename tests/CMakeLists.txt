@@ -170,6 +170,7 @@ set(TEST_PYTHONSCAD_EXPORT_STL_BIN_DIR "${CCSD}/data/pythonscad-export-stl-bin")
 set(TEST_PYTHONSCAD_EXPORT_3MF_DIR     "${CCSD}/data/pythonscad-export-3mf")
 set(TEST_PYTHONSCAD_EXPORT_OBJ_DIR     "${CCSD}/data/pythonscad-export-obj")
 set(TEST_PYTHONSCAD_EXPORT_SVG_DIR     "${CCSD}/data/pythonscad-export-svg")
+set(TEST_PYTHONSCAD_EXPORT_PS_DIR      "${CCSD}/data/pythonscad-export-ps")
 set(TEST_PYTHONSCAD_EXPORT_POV_DIR     "${CCSD}/data/pythonscad-export-pov")
 set(TEST_PYTHONSCAD_OVERLAY_DIR "${CCSD}/data/pythonscad-overlay")
 set(TEST_PYTHONSCAD_OVERLAY_ECHO_DIR "${CCSD}/data/pythonscad-overlay-echo")
@@ -308,6 +309,7 @@ file(GLOB PYTHONSCAD_EXPORT_STL_BIN_FILES ${TEST_PYTHONSCAD_EXPORT_STL_BIN_DIR}/
 file(GLOB PYTHONSCAD_EXPORT_3MF_FILES     ${TEST_PYTHONSCAD_EXPORT_3MF_DIR}/*.py)
 file(GLOB PYTHONSCAD_EXPORT_OBJ_FILES     ${TEST_PYTHONSCAD_EXPORT_OBJ_DIR}/*.py)
 file(GLOB PYTHONSCAD_EXPORT_SVG_FILES     ${TEST_PYTHONSCAD_EXPORT_SVG_DIR}/*.py)
+file(GLOB PYTHONSCAD_EXPORT_PS_FILES      ${TEST_PYTHONSCAD_EXPORT_PS_DIR}/*.py)
 file(GLOB PYTHONSCAD_EXPORT_POV_FILES     ${TEST_PYTHONSCAD_EXPORT_POV_DIR}/*.py)
 file(GLOB PYTHONSCAD_OVERLAY_FILES ${TEST_PYTHONSCAD_OVERLAY_DIR}/*.py)
 file(GLOB PYTHONSCAD_OVERLAY_ECHO_FILES ${TEST_PYTHONSCAD_OVERLAY_ECHO_DIR}/*.py)
@@ -323,6 +325,7 @@ list(REMOVE_ITEM PYTHONSCAD_ECHO_FILES "${TEST_PYTHONSCAD_ECHO_DIR}/add_paramete
 set(PYTHONSCAD_ECHO_EXPORT_FILES
   "${TEST_PYTHONSCAD_ECHO_DIR}/export-error-handling.py"
   "${TEST_PYTHONSCAD_ECHO_DIR}/export-multi-page.py"
+  "${TEST_PYTHONSCAD_ECHO_DIR}/export-postscript.py"
   "${TEST_PYTHONSCAD_ECHO_DIR}/issue587-export-non-str-keys.py"
   "${TEST_PYTHONSCAD_ECHO_DIR}/issue232-lookup-file-export-deprecation.py"
 )
@@ -1641,6 +1644,10 @@ add_export_files_test(pythonscad-export-obj
 add_export_files_test(pythonscad-export-svg
     EXPERIMENTAL
     FILES ${PYTHONSCAD_EXPORT_SVG_FILES}
+)
+add_export_files_test(pythonscad-export-ps
+    EXPERIMENTAL
+    FILES ${PYTHONSCAD_EXPORT_PS_FILES}
 )
 add_export_files_test(pythonscad-export-pov
     EXPERIMENTAL

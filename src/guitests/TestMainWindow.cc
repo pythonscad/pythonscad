@@ -212,6 +212,7 @@ void TestMainWindow::exportFormatMenuPreselectsFormat_data()
   QTest::newRow("PNG") << "fileActionExportImage" << "PNG" << "png" << false;
   QTest::newRow("CSG") << "fileActionExportCSG" << "CSG" << "csg" << false;
   QTest::newRow("binary STL") << "fileActionExportBinarySTL" << "Binary STL" << "stl" << true;
+  QTest::newRow("PostScript") << "fileActionExportPS" << "PostScript" << "ps" << true;
   QTest::newRow("STEP") << "fileActionExportSTP" << "STEP" << "stp" << true;
 }
 
@@ -258,4 +259,12 @@ void TestMainWindow::exportFormatMenuPreselectsFormat()
   QCOMPARE(renderPrompts, needsRender ? 1 : 0);
   QVERIFY2(filter.startsWith(filterStart), qPrintable(filter));
   QCOMPARE(QFileInfo(file).fileName(), "cube." + suffix);
+}
+
+void TestMainWindow::exportPostScriptAcceptsAnyDimension()
+{
+  // 2D gives printable pages, 3D foldable sheets; all other geometry formats are limited to one.
+  QCOMPARE(fileformat::requiredDimension(FileFormat::PS), 0u);
+  QCOMPARE(fileformat::requiredDimension(FileFormat::SVG), 2u);
+  QCOMPARE(fileformat::requiredDimension(FileFormat::ASCII_STL), 3u);
 }

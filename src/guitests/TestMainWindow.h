@@ -17,4 +17,5 @@ private slots:
   void exportFormatMenuListsAllFormats();
   void exportFormatMenuPreselectsFormat_data();
   void exportFormatMenuPreselectsFormat();
+  void exportPostScriptAcceptsAnyDimension();
 };
