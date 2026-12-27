@@ -17,7 +17,9 @@
 
 #include "gui/ColorLabel.h"
 #include "gui/ColorList.h"
+#include "gui/ImportUtils.h"
 #include "gui/ScintillaEditor.h"
+#include "genlang/language.h"
 #include "platform/PlatformUtils.h"
 
 void TestMainWindow::checkOpenTabPropagateToWindow()
@@ -97,6 +99,89 @@ void TestMainWindow::copyColorName()
   QCOMPARE(selectedName->text(), name);
   copy->trigger();
   QCOMPARE(QApplication::clipboard()->text(), name);
+}
+
+void TestMainWindow::importMenuListsAllFormats()
+{
+  auto *menu = window->findChild<QMenu *>("menuImport");
+  QVERIFY(menu);
+  QStringList texts;
+  for (auto *action : menu->actions()) texts << action->text();
+  for (const auto& format : Importer::formats()) {
+    QCOMPARE(texts.contains(format.label()), format.available);
+  }
+  // Every format must produce code in both languages.
+  for (const auto& format : Importer::formats()) {
+    for (const auto& ext : format.extensions) {
+      QVERIFY(!Importer::importStatement("a." + ext, LANG_PYTHON, true).isEmpty());
+      QVERIFY(!Importer::importStatement("a." + ext, LANG_SCAD, false).isEmpty());
+    }
+  }
+}
+
+void TestMainWindow::importMenuInsertsStatement()
+{
+  restoreWindowInitialState();
+  window->tabManager->open(fixturePath("basic-ux/cube.scad"));
+  QTRY_VERIFY_WITH_TIMEOUT(!GuiLocker::isLocked(), 30000);
+  const QString before = window->activeEditor->toPlainText();
+  const QString file = fixturePath("json/data.json");
+  window->activeEditor->setCursorPosition(0, 0);
+
+  const bool hadNoNativeDialogs = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+  QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+  QString filter;
+  QTimer responder;
+  connect(&responder, &QTimer::timeout, this, [&]() {
+    if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+      filter = dialog->selectedNameFilter();
+      dialog->findChild<QLineEdit *>("fileNameEdit")->setText(file);
+      QMetaObject::invokeMethod(dialog, "accept");
+    }
+  });
+  responder.start(50);
+  for (auto *action : window->findChild<QMenu *>("menuImport")->actions()) {
+    if (action->text().startsWith("JSON")) action->trigger();
+  }
+  responder.stop();
+  QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, hadNoNativeDialogs);
+
+  QCOMPARE(filter, QString("JSON data (*.json)"));
+  const QString expected = "data = import(\"" + QFileInfo(file).absoluteFilePath() + "\");\n" + before;
+  QCOMPARE(window->activeEditor->toPlainText(), expected);
+  window->activeEditor->setContentModified(false);
+}
+
+void TestMainWindow::importStatementPosition()
+{
+  restoreWindowInitialState();
+  window->tabManager->open(fixturePath("basic-ux/empty.scad"));
+  QTRY_VERIFY_WITH_TIMEOUT(!GuiLocker::isLocked(), 30000);
+  auto *editor = window->activeEditor;
+  editor->language = LANG_PYTHON;
+  const QString stl = "model = osimport(\"/a.stl\")\nmodel.show()\n";
+  const QString png = "model = surface(\"/b.png\")\nmodel.show()\n";
+
+  // Below the module import, even with the cursor above it; several files keep their order.
+  editor->setPlainText("from pythonscad import *\nx = 1\n");
+  editor->setCursorPosition(0, 0);
+  window->insertImport("/a.stl");
+  window->insertImport("/b.png");
+  QCOMPARE(editor->toPlainText(), "from pythonscad import *\n" + stl + png + "x = 1\n");
+
+  // Module import without a line break after it.
+  editor->setPlainText("from pythonscad import *");
+  window->insertImport("/a.stl");
+  QCOMPARE(editor->toPlainText(), "from pythonscad import *\n" + stl);
+
+  // Without the module import it is added.
+  editor->setPlainText("");
+  window->insertImport("/a.stl");
+  QCOMPARE(editor->toPlainText(), "from pythonscad import *\n" + stl);
+
+  editor->setPlainText("");
+  editor->setContentModified(false);
+  editor->language = LANG_SCAD;
 }
 
 void TestMainWindow::exportFormatMenuListsAllFormats()
