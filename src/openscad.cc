@@ -103,6 +103,7 @@
 #include "Feature.h"
 #include "core/customizer/CommentParser.h"
 #include "core/customizer/ParameterObject.h"
+#include "core/customizer/ParameterOverrides.h"
 #include "core/customizer/ParameterSet.h"
 #include "core/node.h"
 #include "core/parsersettings.h"
@@ -575,6 +576,38 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
   return 0;
 }
 
+/*!
+   Read the parameter set selected with -p and -P into `output`. Returns false
+   if the file cannot be read; `found` tells whether there is a set to apply.
+ */
+static bool read_parameter_set(const CommandLine& cmd, ParameterSet& output, bool& found)
+{
+  found = false;
+  if (cmd.parameterFile.empty() != cmd.setName.empty()) {
+    LOG(message_group::Warning, "Ignoring %1$s: a parameter set needs both -p <file> and -P <set name>",
+        cmd.parameterFile.empty() ? "-P" : "-p");
+    return true;
+  }
+  if (cmd.parameterFile.empty()) return true;
+
+  ParameterSets sets;
+  if (!sets.readFile(cmd.parameterFile)) return false;  // readFile() has already logged the reason
+
+  // Set names from the file are normalised on read, the one from the command
+  // line has to be normalised here so that both sides can be compared.
+  const std::string setName = normalize_utf8_nfc(cmd.setName);
+  for (const auto& set : sets) {
+    if (set.name() == setName) {
+      output = set;
+      found = true;
+      return true;
+    }
+  }
+  LOG(message_group::Warning, "Parameter set '%1$s' not found in '%2$s', using the default values",
+      cmd.setName, cmd.parameterFile);
+  return true;
+}
+
 int cmdline(const CommandLine& cmd)
 {
   FileFormat export_format;
@@ -651,6 +684,13 @@ int cmdline(const CommandLine& cmd)
 
   std::string text_py = text;
   if (python_active) {
+    // Python designs declare their parameters while they run, so the values
+    // have to be in place before that.
+    ParameterSet parameterSet;
+    bool found = false;
+    if (!read_parameter_set(cmd, parameterSet, found)) return 1;
+    customizer_overrides.setValues(parameterSet);
+
     if (cmd.animate.frames == 0) {
       initPython("", cmd.filename, &render_variables);
       auto error = evaluatePython(commandline_commands);
@@ -682,30 +722,23 @@ int cmdline(const CommandLine& cmd)
 
   // add parameter to AST
   CommentParser::collectParameters(text.c_str(), root_file, '/');
-  if (cmd.parameterFile.empty() != cmd.setName.empty()) {
-    LOG(message_group::Warning, "Ignoring %1$s: a parameter set needs both -p <file> and -P <set name>",
-        cmd.parameterFile.empty() ? "-P" : "-p");
-  } else if (!cmd.parameterFile.empty()) {
-    ParameterObjects parameters = ParameterObjects::fromSourceFile(root_file);
-    ParameterSets sets;
-    if (!sets.readFile(cmd.parameterFile)) {
-      return 1;  // readFile() has already logged the reason
+#ifdef ENABLE_PYTHON
+  if (python_active) {
+    // The parameter set was applied while the design declared its parameters.
+    if (export_format == FileFormat::PARAM) {
+      root_file->scope->assignments = uniqueDeclarations(customizer_parameters);
+      CommentParser::collectParameters(text_py, root_file, '#');
     }
-    // Set names from the file are normalised on read, the one from the command
-    // line has to be normalised here so that both sides can be compared.
-    const std::string setName = normalize_utf8_nfc(cmd.setName);
+  } else
+#endif  // ifdef ENABLE_PYTHON
+  {
+    ParameterSet parameterSet;
     bool found = false;
-    for (const auto& set : sets) {
-      if (set.name() == setName) {
-        parameters.importValues(set);
-        parameters.apply(root_file);
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      LOG(message_group::Warning, "Parameter set '%1$s' not found in '%2$s', using the default values",
-          cmd.setName, cmd.parameterFile);
+    if (!read_parameter_set(cmd, parameterSet, found)) return 1;
+    if (found) {
+      ParameterObjects parameters = ParameterObjects::fromSourceFile(root_file);
+      parameters.importValues(parameterSet);
+      parameters.apply(root_file);
     }
   }
 

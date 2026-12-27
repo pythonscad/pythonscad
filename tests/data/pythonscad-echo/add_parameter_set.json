@@ -1,0 +1,19 @@
+{
+    "parameterSets": {
+        "custom": {
+            "width": "80",
+            "wall": "99",
+            "holes": "false",
+            "title": "longer than five",
+            "quality": "8",
+            "tint": "blue",
+            "size": "[4, 5, 60]",
+            "wrong_number": "abc",
+            "wrong_option": "c",
+            "hidden": "99",
+            "depth": "6",
+            "unknown": "1"
+        }
+    },
+    "fileFormatVersion": "1"
+}

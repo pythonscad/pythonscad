@@ -28,7 +28,7 @@ const mod = await factory({
 
 ## Embedding API
 
-Three C functions are exported for embedding (defined in
+These C functions are exported for embedding (defined in
 `src/python/pyopenscad.cc`). Wrap them with `cwrap`:
 
 ```javascript
@@ -76,6 +76,66 @@ what a notebook needs.
 initPython();
 const err = evaluatePython('from pythonscad import *\nshow(cube(10))', false);
 if (err) console.error(err);
+```
+
+### `EmsSetParameters(json)`
+
+```c
+bool EmsSetParameters(const char *json)
+```
+
+Sets the values that `add_parameter()` and `Customizer.add_parameter()` return
+from now on, and forgets the parameters declared so far. Call it before every
+run of a design. Optional: without it, every parameter keeps its default.
+
+- **`json`** — an object that maps parameter names to values, for example
+  `{"width": 80, "holes": false, "size": [10, 20, 30]}`. It replaces all earlier
+  values, so `{}` restores the defaults.
+- **Return value** — `false` if the text is not a JSON object. Nothing changes
+  in that case.
+
+Numbers are limited to the declared range. A value of the wrong type or outside
+the declared options is ignored, and the default is used. The same applies to
+names the design does not declare and to parameters in the group `Hidden`.
+
+### `EmsGetParameters()`
+
+```c
+const char *EmsGetParameters(void)
+```
+
+Returns the parameters declared since the last `EmsSetParameters()` call, or
+since the start if there was none:
+
+```json
+{"parameters": [{"name": "width", "caption": "Outer width", "group": "Size",
+                 "type": "number", "initial": 60, "min": 20, "max": 150,
+                 "step": 1, "value": 80}]}
+```
+
+- **`type`** — `number`, `string`, `boolean` or `custom`. A `number` whose
+  `initial` is a list is a vector.
+- **`initial`** and **`value`** — the default and the value in effect.
+- **`options`** — for drop-down menus, a list of `{"name": label, "value": value}`.
+- **`min`**, **`max`**, **`step`**, **`maxLength`** — limits, where they apply.
+  `step` is `1` if the design does not set one.
+- Parameters in the group `Hidden` are left out.
+- **Lifetime** — like `EmsEvaluatePython()`, the text is overwritten by the next call.
+
+### Building a customizer
+
+```javascript
+const setParameters = mod.cwrap('EmsSetParameters', 'boolean', ['string']);
+const getParameters = mod.cwrap('EmsGetParameters', 'string',  []);
+
+function run(design, values) {
+  setParameters(JSON.stringify(values));
+  const err = evaluatePython(design, false);
+  return { err, parameters: JSON.parse(getParameters()).parameters };
+}
+
+let { parameters } = run(design, {});             // build the form from this
+({ parameters } = run(design, { width: 80 }));    // the user moved a slider
 ```
 
 ### `EmsFinishPython()`

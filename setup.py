@@ -855,6 +855,8 @@ def main():
               "src/core/FreetypeRenderer.cc",
               "src/core/DrawingCallback.cc",
               "src/core/customizer/Annotation.cc",
+              "src/core/customizer/ParameterObject.cc",
+              "src/core/customizer/ParameterOverrides.cc",
               "src/core/node.cc",
               "src/core/node_clone.cc",
               "src/core/progress.cc",
