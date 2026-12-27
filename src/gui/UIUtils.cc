@@ -56,12 +56,14 @@
 #include "utils/printutils.h"
 #include "version.h"
 
+#include "gui/ImportUtils.h"
 #include "gui/QSettingsCached.h"
 
 namespace {
 
 QString fileOpenFilter(const QString& pattern, QStringList extensions)
 {
+  const bool addImportFormats = extensions.isEmpty();
   if (extensions.isEmpty()) {
     extensions << "scad" << "csg";
 #ifdef ENABLE_PYTHON
@@ -69,7 +71,30 @@ QString fileOpenFilter(const QString& pattern, QStringList extensions)
 #endif
   }
   extensions.replaceInStrings(QRegularExpression("^"), "*.");
-  return pattern.arg(extensions.join(" "));
+  const QString filter = pattern.arg(extensions.join(" "));
+  return addImportFormats ? filter + ";;" + Importer::allFormatsFilter() : filter;
+}
+
+QFileInfoList selectFiles(QWidget *parent, const QString& title, const QString& filter)
+{
+  QSettingsCached settings;
+  const auto last_dirname = settings.value("lastOpenDirName").toString();
+  const auto filenames = QFileDialog::getOpenFileNames(parent, title, last_dirname, filter);
+
+  QFileInfoList fileInfoList;
+  for (const QString& filename : filenames) {
+    if (filename.isEmpty()) {
+      continue;
+    }
+    fileInfoList.append(QFileInfo(filename));
+  }
+
+  if (!fileInfoList.isEmpty()) {
+    // last_dir is set to directory of last chosen valid file
+    settings.setValue("lastOpenDirName", fileInfoList.back().dir().path());
+  }
+
+  return fileInfoList;
 }
 
 QList<UIUtils::ExampleCategory> _exampleCategories;
@@ -167,25 +192,13 @@ QFileInfo UIUtils::openFile(QWidget *parent, QStringList extensions)
 
 QFileInfoList UIUtils::openFiles(QWidget *parent, QStringList extensions)
 {
-  QSettingsCached settings;
-  const auto last_dirname = settings.value("lastOpenDirName").toString();
-  const auto filter = fileOpenFilter("PythonSCAD Designs (%1)", std::move(extensions));
-  const auto filenames = QFileDialog::getOpenFileNames(parent, "Open File", last_dirname, filter);
+  return selectFiles(parent, "Open File",
+                     fileOpenFilter("PythonSCAD Designs (%1)", std::move(extensions)));
+}
 
-  QFileInfoList fileInfoList;
-  for (const QString& filename : filenames) {
-    if (filename.isEmpty()) {
-      continue;
-    }
-    fileInfoList.append(QFileInfo(filename));
-  }
-
-  if (!fileInfoList.isEmpty()) {
-    // last_dir is set to directory of last chosen valid file
-    settings.setValue("lastOpenDirName", fileInfoList.back().dir().path());
-  }
-
-  return fileInfoList;
+QFileInfoList UIUtils::importFiles(QWidget *parent, const QString& nameFilter)
+{
+  return selectFiles(parent, _("Import"), nameFilter);
 }
 
 QStringList UIUtils::recentFiles()

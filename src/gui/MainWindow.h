@@ -293,6 +293,9 @@ private:
   Dock *findVisibleDockToActivate(int offset) const;
   Dock *getNextDockFromSender(QObject *sender);
   void addExportActions(QToolBar *toolbar, QAction *action) const;
+  void setupImportMenu();
+  /// Let the user pick files and insert an import statement for each.
+  void importWithDialog(const QString& nameFilter);
   QAction *formatIdentifierToAction(const std::string& identifier) const;
   QString getDockBaseName(const QString& title) const;
   QString exportStartDirectory() const;

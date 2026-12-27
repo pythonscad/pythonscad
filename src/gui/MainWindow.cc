@@ -5900,6 +5900,34 @@ void MainWindow::setupDocks()
 }
 
 /**
+  Fill File > Import with one entry per format this build can read.
+ */
+void MainWindow::setupImportMenu()
+{
+  auto addEntry = [this](const QString& text, const QString& nameFilter) {
+    auto *action = menuImport->addAction(text);
+    connect(action, &QAction::triggered, this, [this, nameFilter]() { importWithDialog(nameFilter); });
+  };
+
+  addEntry(_("&Any supported file..."), Importer::allFormatsFilter());
+  std::optional<ImportFormat::Kind> lastKind;
+  for (const auto& format : Importer::formats()) {
+    if (!format.available) continue;
+    if (lastKind != format.kind) menuImport->addSeparator();
+    lastKind = format.kind;
+    addEntry(format.label(), format.label());
+  }
+}
+
+void MainWindow::importWithDialog(const QString& nameFilter)
+{
+  auto guard = scopedSetCurrentOutput();
+  for (const auto& fileInfo : UIUtils::importFiles(this, nameFilter)) {
+    insertImport(fileInfo.absoluteFilePath());
+  }
+}
+
+/**
   Connect menus and other actions.
  */
 void MainWindow::setupMenusAndActions()
@@ -5925,6 +5953,8 @@ void MainWindow::setupMenusAndActions()
   // File menu
   //
 
+
+  setupImportMenu();
 
   // Recent files
   updateRecentFileActions();

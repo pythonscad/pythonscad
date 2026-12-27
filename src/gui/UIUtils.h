@@ -62,6 +62,9 @@ QFileInfo openFile(QWidget *parent = nullptr, QStringList extensions = {});
 
 QFileInfoList openFiles(QWidget *parent = nullptr, QStringList extensions = {});
 
+/** Pick files to import; nameFilter is a Qt name filter such as "STL (*.stl)". */
+QFileInfoList importFiles(QWidget *parent, const QString& nameFilter);
+
 QStringList recentFiles();
 
 const QList<UIUtils::ExampleCategory>& exampleCategories();

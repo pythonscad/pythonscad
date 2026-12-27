@@ -223,6 +223,11 @@
       <string>&amp;Examples</string>
      </property>
     </widget>
+    <widget class="QMenu" name="menuImport">
+     <property name="title">
+      <string>&amp;Import</string>
+     </property>
+    </widget>
     <widget class="QMenu" name="menuExportFormat">
      <property name="title">
       <string>Export to &amp;format</string>
@@ -275,6 +280,7 @@
     <addaction name="fileActionSaveACopy"/>
     <addaction name="fileActionSaveAll"/>
     <addaction name="separator"/>
+    <addaction name="menuImport"/>
     <addaction name="fileActionExport"/>
     <addaction name="fileActionExportAs"/>
     <addaction name="menuExportFormat"/>
