@@ -527,10 +527,7 @@ bool TabManager::isMissingDesignDocumentPath(const QString& path)
   }
   const QFileInfo fi(path);
   const QString suffix = Importer::effectiveSuffixForOpen(path);
-  if (!Importer::knownFileExtensions.contains(suffix)) {
-    return false;
-  }
-  if (!Importer::knownFileExtensions[suffix].isEmpty()) {
+  if (!Importer::isDesignSuffix(suffix)) {
     return false;
   }
   // Permissive: only rule out a plain directory at the path; other non-files (e.g. some symlinks)
@@ -1206,7 +1203,7 @@ void TabManager::openTabFile(const QString& filename)
   QFileInfo fileinfo(filename);
   const QString absPath = fileinfo.absoluteFilePath();
   const QString suffix = Importer::effectiveSuffixForOpen(filename);
-  if (!Importer::knownFileExtensions.contains(suffix)) {
+  if (!Importer::isDesignSuffix(suffix) && !Importer::isImportSuffix(suffix)) {
     editor->setPlainText("");
     editor->diskBacked = false;
     if (!fileinfo.exists() || !fileinfo.isFile()) {
@@ -1229,13 +1226,16 @@ void TabManager::openTabFile(const QString& filename)
     return;
   }
 
-  const auto cmd = Importer::knownFileExtensions[suffix];
-  if (!cmd.isEmpty()) {
+  if (Importer::isImportSuffix(suffix)) {
     editor->filepath.clear();
     editor->diskBacked = false;
+#ifdef ENABLE_PYTHON
     editor->language = LANG_PYTHON;
+#else
+    editor->language = LANG_SCAD;
+#endif
     editor->languageManuallySet = true;
-    editor->setPlainText(cmd.arg(filename));
+    editor->setPlainText(Importer::importStatement(absPath, editor->language, /*withHeader=*/true));
     refreshDocument();
 
     auto [fname, fpath] = getEditorTabNameWithModifier(editor);

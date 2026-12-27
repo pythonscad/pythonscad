@@ -321,6 +321,8 @@ public slots:
   void updateDockTitles();
   void updateRecentFileActions();
   void handleFileDrop(const QUrl& url);
+  /// Insert a statement that imports the file, in the language of the active editor.
+  void insertImport(const QString& fileName);
   void compileCSGDone();
 
 private slots:

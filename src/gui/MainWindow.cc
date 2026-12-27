@@ -77,6 +77,7 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStringList>
+#include <QRegularExpression>
 #include <QTemporaryFile>
 #include <QTextEdit>
 #include <QTextStream>
@@ -5215,13 +5216,40 @@ void MainWindow::handleFileDrop(const QUrl& url)
   // Also called directly when a file is dropped onto the editor, without dropEvent()
   auto guard = scopedSetCurrentOutput();
   const auto fileName = url.toLocalFile();
-  const auto suffix = Importer::effectiveSuffixForOpen(fileName);
-  const auto cmd = Importer::knownFileExtensions.value(suffix);
-  if (cmd.isEmpty()) {
-    tabManager->open(fileName);
+  if (Importer::isImportSuffix(Importer::effectiveSuffixForOpen(fileName))) {
+    insertImport(fileName);
   } else {
-    activeEditor->insert(cmd.arg(fileName));
+    tabManager->open(fileName);
   }
+}
+
+void MainWindow::insertImport(const QString& fileName)
+{
+  int line = 0, col = 0;
+  activeEditor->getCursorPosition(&line, &col);
+  const QStringList lines = activeEditor->toPlainText().split(QLatin1Char('\n'));
+
+  // Insert whole lines above the cursor line, but never above the module import they need.
+  bool withHeader = false;
+  if (activeEditor->language == LANG_PYTHON) {
+    static const QRegularExpression header(
+      QStringLiteral("^from\\s+(pythonscad|_?openscad)\\s+import\\s+\\*"));
+    const auto headerLine = lines.indexOf(header);
+    withHeader = headerLine < 0;
+    line = std::max(line, static_cast<int>(headerLine) + 1);
+  }
+
+  QString text = Importer::importStatement(fileName, activeEditor->language, withHeader);
+  if (line < lines.size()) {
+    activeEditor->setCursorPosition(line, 0);
+  } else {
+    // The module import is the last line and has no line break yet.
+    activeEditor->setCursorPosition(lines.size() - 1, lines.last().size());
+    text.prepend(QLatin1Char('\n'));
+  }
+  activeEditor->insert(text);
+  // Continue below, so that several files keep their order.
+  activeEditor->setCursorPosition(line + text.trimmed().count(QLatin1Char('\n')) + 1, 0);
 }
 
 void MainWindow::on_helpActionAbout_triggered()
