@@ -1,0 +1,12 @@
+EXPORT-WARNING: export(): list entry 2 is empty, no page written for it.
+EXPORT-WARNING: export(): list entry 1 is empty, no page written for it.
+EXPORT-WARNING: export(): list entry 2 is empty, no page written for it.
+pdf pages: [(595, 842), (595, 842), (595, 842)]
+svg page1: [100.0, 20.0]
+svg page2: [20.0, 100.0]
+svg pages: ['page1', 'page2']
+3D in svg: TypeError: export(): list entry 2 is not a 2D object, which SVG requires
+all empty: ValueError: export(): all objects are empty, there is nothing to export
+not an object: TypeError: export(): list entry 2 is not recognized as an object
+dict: TypeError: This Format can at most export one object
+leftover: ['pages.pdf']

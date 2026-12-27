@@ -322,6 +322,7 @@ list(REMOVE_ITEM PYTHONSCAD_ECHO_FILES "${TEST_PYTHONSCAD_ECHO_DIR}/add_paramete
 # Fixtures that must actually invoke python_export_core() run with --render.
 set(PYTHONSCAD_ECHO_EXPORT_FILES
   "${TEST_PYTHONSCAD_ECHO_DIR}/export-error-handling.py"
+  "${TEST_PYTHONSCAD_ECHO_DIR}/export-multi-page.py"
   "${TEST_PYTHONSCAD_ECHO_DIR}/issue587-export-non-str-keys.py"
   "${TEST_PYTHONSCAD_ECHO_DIR}/issue232-lookup-file-export-deprecation.py"
 )

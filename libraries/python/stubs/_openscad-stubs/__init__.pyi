@@ -264,7 +264,7 @@ class PyOpenSCAD:
     def export(self, file: str) -> None:
         """Export the result to a file
         file: output file name, format is automatically detected from suffix
-        when obj is a dictionary, it allows 3mf export to export several paths
+        to write several objects to one file see the export() function
         """
         ...
 
@@ -1510,6 +1510,15 @@ def pull(
 def export(obj: PyOpenSCAD, file: str) -> None:
     """Export the result to a file
     file:  output file name, format is automatically detected from suffix
+    """
+    ...
+
+@overload
+def export(obj: Union[list[PyOpenSCAD], list[PyOpenSCADs]], file: str) -> None:
+    """Export the result to a file
+    file:  output file name, format is automatically detected from suffix
+    when obj is a list, pdf and svg export write one page per entry,
+    all other formats write the union of the objects
     """
     ...
 

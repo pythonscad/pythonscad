@@ -4,6 +4,7 @@
 #include <memory>
 #include <ostream>
 #include <string>
+#include <vector>
 
 #include "core/ColorUtil.h"
 #include "geometry/Geometry.h"
@@ -272,27 +273,21 @@ void add_meta_data(cairo_surface_t *surface, const cairo_pdf_metadata_t metadata
   cairo_pdf_surface_set_metadata(surface, metadata, v.c_str());
 }
 
-}  // namespace
+// Paper size and placement of one drawing. All values are in points.
+struct PdfPage {
+  int pdfX, pdfY;             // Paper size
+  double tcX, tcY;            // Translation which centers the drawing on the paper
+  double Mlx, Mrx, Mty, Mby;  // Margins, in translated coordinates
+};
 
-void export_pdf(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
-                const ExportInfo& exportInfo)
+PdfPage layout_page(const Geometry& geom, const ExportPdfOptions& options)
 {
-  // Extract the options.  This will change when options becomes a variant.
-  const ExportPdfOptions *options;
-  const ExportPdfOptions defaultPdfOptions;
-
-  // Could use short-circuit short-form, but will need to grow.
-  if (exportInfo.optionsPdf) {
-    options = exportInfo.optionsPdf.get();
-  } else {
-    options = &defaultPdfOptions;
-  }
-
-  // Selected paper size for export.
-  int pdfX, pdfY;
+  PdfPage page;
+  int& pdfX = page.pdfX;
+  int& pdfY = page.pdfY;
 
   // Fit geometry to page, get dims in mm.
-  BoundingBox bbox = geom->getBoundingBox();
+  const BoundingBox bbox = geom.getBoundingBox();
   const int minx = (int)floor(bbox.min().x());
   const int maxy = (int)floor(bbox.max().y());
   const int maxx = (int)ceil(bbox.max().x());
@@ -305,13 +300,13 @@ void export_pdf(const std::shared_ptr<const Geometry>& geom, std::ostream& outpu
   const int centerY = mm_to_points(miny) + spanY / 2.0;
 
   // Set orientation and paper size.
-  if ((options->orientation == ExportPdfPaperOrientation::AUTO && spanX > spanY) ||
-      (options->orientation == ExportPdfPaperOrientation::LANDSCAPE)) {
-    pdfX = paperDimensions[static_cast<int>(options->paperSize)][1];
-    pdfY = paperDimensions[static_cast<int>(options->paperSize)][0];
+  if ((options.orientation == ExportPdfPaperOrientation::AUTO && spanX > spanY) ||
+      (options.orientation == ExportPdfPaperOrientation::LANDSCAPE)) {
+    pdfX = paperDimensions[static_cast<int>(options.paperSize)][1];
+    pdfY = paperDimensions[static_cast<int>(options.paperSize)][0];
   } else {
-    pdfX = paperDimensions[static_cast<int>(options->paperSize)][0];
-    pdfY = paperDimensions[static_cast<int>(options->paperSize)][1];
+    pdfX = paperDimensions[static_cast<int>(options.paperSize)][0];
+    pdfY = paperDimensions[static_cast<int>(options.paperSize)][1];
   }
 
   // Does it fit? (in points)
@@ -323,52 +318,39 @@ void export_pdf(const std::shared_ptr<const Geometry>& geom, std::ostream& outpu
   //  Center on page.  Still in points.
   // Note Cairo inverts the Y axis, with zero at the top, positive going down.
   // Compute translation and auxiliary numbers in lieu of transform matrices.
-  const double tcX = pdfX / 2.0 - centerX;
-  const double tcY = (pdfY / 2.0 + centerY);  // Note Geometry Y will still need to be inverted.
+  page.tcX = pdfX / 2.0 - centerX;
+  page.tcY = (pdfY / 2.0 + centerY);  // Note Geometry Y will still need to be inverted.
   // Shifted exact margins
-  const double Mlx = centerX - pdfX / 2.0 + MARGIN;     // Left margin, X axis
-  const double Mrx = centerX + pdfX / 2.0 - MARGIN;     // Right margin, X axis
-  const double Mty = -(centerY - pdfY / 2.0 + MARGIN);  // INVERTED Top margin, Y axis
-  const double Mby = -(centerY + pdfY / 2.0 - MARGIN);  // INVERTED Bottom margin, Y axis
+  page.Mlx = centerX - pdfX / 2.0 + MARGIN;     // Left margin, X axis
+  page.Mrx = centerX + pdfX / 2.0 - MARGIN;     // Right margin, X axis
+  page.Mty = -(centerY - pdfY / 2.0 + MARGIN);  // INVERTED Top margin, Y axis
+  page.Mby = -(centerY + pdfY / 2.0 - MARGIN);  // INVERTED Bottom margin, Y axis
 
-  // Initialize Cairo Surface and PDF
-  cairo_surface_t *surface = cairo_pdf_surface_create_for_stream(export_pdf_write, &output, pdfX, pdfY);
-  if (cairo_surface_status(surface) == cairo_status_t::CAIRO_STATUS_NULL_POINTER) {
-    cairo_surface_destroy(surface);
-    return;
-  }
+  return page;
+}
 
-#if CAIRO_VERSION >= CAIRO_VERSION_ENCODE(1, 16, 0)
-  if (options->addMetaData) {
-    add_meta_data(surface, CAIRO_PDF_METADATA_TITLE, options->metaDataTitle, exportInfo.title);
-    add_meta_data(surface, CAIRO_PDF_METADATA_CREATOR, EXPORT_CREATOR);
-    add_meta_data(surface, CAIRO_PDF_METADATA_CREATE_DATE, get_current_iso8601_date_time_utc());
-    add_meta_data(surface, CAIRO_PDF_METADATA_MOD_DATE, "");
-    add_meta_data(surface, CAIRO_PDF_METADATA_AUTHOR, options->metaDataAuthor);
-    add_meta_data(surface, CAIRO_PDF_METADATA_SUBJECT, options->metaDataSubject);
-    add_meta_data(surface, CAIRO_PDF_METADATA_KEYWORDS, options->metaDataKeywords);
-  }
-#endif
-
-  cairo_t *cr = cairo_create(surface);
+// Draws the geometry with all its annotations and finishes the page.
+void draw_page(const std::shared_ptr<const Geometry>& geom, cairo_t *cr, const PdfPage& page,
+               const ExportPdfOptions& options, const ExportInfo& exportInfo)
+{
   // Note Y axis + is DOWN.  Drawings have to invert Y, but these translations account for that.
-  cairo_translate(cr, tcX, tcY);  // Center page on geometry;
+  cairo_translate(cr, page.tcX, page.tcY);  // Center page on geometry;
 
   const Color4f black = Color4f(0.0f, 0.0f, 0.0f);
 
   // create path
-  draw_geom(geom, cr, pdfX, pdfY, tcX, tcY);
+  draw_geom(geom, cr, page.pdfX, page.pdfY, page.tcX, page.tcY);
 
-  if (options->fill) {
-    Color4f fillColor = OpenSCAD::getColor(options->fillColor, black);
+  if (options.fill) {
+    Color4f fillColor = OpenSCAD::getColor(options.fillColor, black);
     cairo_set_source_rgba(cr, fillColor.r(), fillColor.g(), fillColor.b(), fillColor.a());
     cairo_fill_preserve(cr);
   }
 
-  if (options->stroke) {
-    Color4f strokeColor = OpenSCAD::getColor(options->strokeColor, black);
+  if (options.stroke) {
+    Color4f strokeColor = OpenSCAD::getColor(options.strokeColor, black);
     cairo_set_source_rgba(cr, strokeColor.r(), strokeColor.g(), strokeColor.b(), strokeColor.a());
-    cairo_set_line_width(cr, mm_to_points(options->strokeWidth));
+    cairo_set_line_width(cr, mm_to_points(options.strokeWidth));
     cairo_stroke_preserve(cr);
   }
 
@@ -381,19 +363,85 @@ void export_pdf(const std::shared_ptr<const Geometry>& geom, std::ostream& outpu
     "last tick";
   cairo_set_source_rgba(cr, 0., 0., 0., 0.48);
   // Design Filename
-  if (options->showDesignFilename) draw_text(exportInfo.sourceFilePath.c_str(), cr, Mlx, Mby, 10., 0.0);
+  if (options.showDesignFilename)
+    draw_text(exportInfo.sourceFilePath.c_str(), cr, page.Mlx, page.Mby, 10., 0.0);
   // Scale
-  if (options->showScale) {
-    draw_axes(cr, Mlx, Mrx, Mty, Mby);
+  if (options.showScale) {
+    draw_axes(cr, page.Mlx, page.Mrx, page.Mty, page.Mby);
     // Scale Message
-    if (options->showScaleMsg) draw_text(about.c_str(), cr, Mlx + 1, Mty - 1, 5., 0.);
+    if (options.showScaleMsg) draw_text(about.c_str(), cr, page.Mlx + 1, page.Mty - 1, 5., 0.);
     // Grid
-    if (options->showGrid) draw_grid(cr, Mlx, Mrx, Mty, Mby, options->gridSize);
+    if (options.showGrid) draw_grid(cr, page.Mlx, page.Mrx, page.Mty, page.Mby, options.gridSize);
   }
 
   cairo_show_page(cr);
+}
+
+/*!
+   Create the PDF document and let draw() add the pages to it. first is the layout of the first page.
+ */
+template <typename Draw>
+void write_pdf(std::ostream& output, const ExportInfo& exportInfo, const ExportPdfOptions& options,
+               const PdfPage& first, Draw&& draw)
+{
+  // Initialize Cairo Surface and PDF
+  cairo_surface_t *surface =
+    cairo_pdf_surface_create_for_stream(export_pdf_write, &output, first.pdfX, first.pdfY);
+  if (cairo_surface_status(surface) == cairo_status_t::CAIRO_STATUS_NULL_POINTER) {
+    cairo_surface_destroy(surface);
+    return;
+  }
+
+#if CAIRO_VERSION >= CAIRO_VERSION_ENCODE(1, 16, 0)
+  if (options.addMetaData) {
+    add_meta_data(surface, CAIRO_PDF_METADATA_TITLE, options.metaDataTitle, exportInfo.title);
+    add_meta_data(surface, CAIRO_PDF_METADATA_CREATOR, EXPORT_CREATOR);
+    add_meta_data(surface, CAIRO_PDF_METADATA_CREATE_DATE, get_current_iso8601_date_time_utc());
+    add_meta_data(surface, CAIRO_PDF_METADATA_MOD_DATE, "");
+    add_meta_data(surface, CAIRO_PDF_METADATA_AUTHOR, options.metaDataAuthor);
+    add_meta_data(surface, CAIRO_PDF_METADATA_SUBJECT, options.metaDataSubject);
+    add_meta_data(surface, CAIRO_PDF_METADATA_KEYWORDS, options.metaDataKeywords);
+  }
+#endif
+
+  cairo_t *cr = cairo_create(surface);
+  draw(surface, cr);
   cairo_surface_destroy(surface);
   cairo_destroy(cr);
+}
+
+}  // namespace
+
+void export_pdf(const std::shared_ptr<const Geometry>& geom, std::ostream& output,
+                const ExportInfo& exportInfo)
+{
+  // Extract the options.  This will change when options becomes a variant.
+  const ExportPdfOptions defaultPdfOptions;
+  const ExportPdfOptions& options = exportInfo.optionsPdf ? *exportInfo.optionsPdf : defaultPdfOptions;
+
+  const PdfPage page = layout_page(*geom, options);
+  write_pdf(output, exportInfo, options, page,
+            [&](cairo_surface_t *, cairo_t *cr) { draw_page(geom, cr, page, options, exportInfo); });
+}
+
+void export_pdf(const ExportPages& pages, std::ostream& output, const ExportInfo& exportInfo)
+{
+  if (pages.empty()) return;
+  const ExportPdfOptions defaultPdfOptions;
+  const ExportPdfOptions& options = exportInfo.optionsPdf ? *exportInfo.optionsPdf : defaultPdfOptions;
+
+  // The orientation is chosen for each page on its own.
+  std::vector<PdfPage> layouts;
+  for (const auto& page : pages) layouts.push_back(layout_page(*page, options));
+
+  write_pdf(output, exportInfo, options, layouts[0], [&](cairo_surface_t *surface, cairo_t *cr) {
+    for (size_t i = 0; i < pages.size(); ++i) {
+      cairo_pdf_surface_set_size(surface, layouts[i].pdfX, layouts[i].pdfY);
+      cairo_save(cr);
+      draw_page(pages[i], cr, layouts[i], options, exportInfo);
+      cairo_restore(cr);
+    }
+  });
 }
 
 #else  // ENABLE_CAIRO
@@ -405,6 +453,11 @@ std::string get_cairo_version()
 }
 
 void export_pdf(const std::shared_ptr<const Geometry>&, std::ostream&, const ExportInfo&)
+{
+  LOG(message_group::Error, "Export to PDF format was not enabled when building the application.");
+}
+
+void export_pdf(const ExportPages&, std::ostream&, const ExportInfo&)
 {
   LOG(message_group::Error, "Export to PDF format was not enabled when building the application.");
 }
