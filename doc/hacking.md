@@ -11,7 +11,8 @@ Coding style highlights:
 
 Code to be committed can be beautified by installing `clang-format` and running
 `./scripts/beautify.sh`. This will, by default, beautify all files that
-are currently changed.
+are currently changed (use `--staged` for staged files, or `--diffbase=BASE` to
+compare against a different branch/commit).
 
 Alternatively, it's possible to beautify the entire codebase by running `./scripts/beautify.sh --all`.
 
