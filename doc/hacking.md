@@ -9,9 +9,9 @@ Coding style highlights:
 
 ## Beautifying code
 
-Code to be committed can be beautified by installing `clang-format` and running
-`./scripts/beautify.sh`. This will, by default, beautify all files that
-are currently changed.
+Code to be committed can be beautified by running `./scripts/beautify.sh`. This will, by default,
+beautify all files that are currently changed compared to `origin/master` (use `--staged` for
+staged files, or `--diffbase=BASE` to compare against a different branch/commit).
 
 Alternatively, it's possible to beautify the entire codebase by running `./scripts/beautify.sh --all`.
 
@@ -26,7 +26,9 @@ This can be done automatically using `./scripts/hard_beautify.sh`, which also fu
 ## pre-commit
 
 OpenSCAD supports [pre-commit](https://pre-commit.com) which runs
-clang-format and a few other tools on code you want to commit.
+clang-format and a few other tools on code you want to commit. The `clang-format`
+hook delegates to `scripts/beautify.sh` (using `uv`, `pipx`, or a local `clang-format`
+as described above; on Windows, run from MSYS2/Git Bash so `bash` resolves cleanly).
 
 It is available in all major Linux distributions or can be installed
 via `pip install pre-commit`.
