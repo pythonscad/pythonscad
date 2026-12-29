@@ -1,5 +1,7 @@
 
 PyObject *python_frommatrix(const Matrix4d& mat);
+PyObject *python_wrap_list_as(PyObject *list, const char *classname);
+PyObject *python_frame_attr(PyObject *obj, PyObject *key);
 int python_tomatrix(PyObject *pyt, Matrix4d& mat);
 int python_tovector(PyObject *pyt, Vector3d& vec);
 std::vector<Vector3d> python_to2dvarpointlist(PyObject *pypoints);

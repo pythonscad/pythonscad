@@ -232,6 +232,8 @@ private:
   std::unique_ptr<Polygon2d> applyMinkowski2D(const AbstractNode& node);
   std::unique_ptr<Polygon2d> applyHull2D(const AbstractNode& node);
   ResultObject applyHull3D(const Geometry::Geometries& children);
+  bool needsHullPoints3D(const CgalAdvNode& node) const;
+  ResultObject applyHullPoints3D(const CgalAdvNode& node);
   std::unique_ptr<Polygon2d> applyFill2D(const AbstractNode& node);
   void applyResize3D(CGALNefGeometry& N, const Vector3d& newsize,
                      const Eigen::Matrix<bool, 3, 1>& autosize);

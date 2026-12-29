@@ -169,7 +169,13 @@ Get a list of face solids from an object. Each face is a 2D solid with a `matrix
 | `obj` | solid | — | The object to extract faces from |
 | `triangulate` | bool | `False` | Return triangulated faces |
 
-**Returns:** A list of 2D solid objects, each with a `.matrix` attribute (4x4 transformation matrix showing the face's position and orientation).
+**Returns:** A [FrameList](frames.md#framelist) of 2D solid objects (`polygon().multmatrix()`). For each face:
+
+- `f["matrix"]` is a [Frame](frames.md#frame): origin at the area centroid of the face (holes subtracted), local Z = face normal, local X along the longest edge
+- `f["face_id"]` is the position of the face in the list
+- `f["neighbors"]` lists the ids of the faces sharing an edge with it, used by [`FrameList.neighbors()`](frames.md#framelist)
+
+Faces offer the [Frame members](frames.md#frame-members-on-faces-and-edges) `intersect`, `combine`, `normal` etc. directly.
 
 **Examples:**
 
@@ -185,13 +191,16 @@ Get a list of face solids from an object. Each face is a 2D solid with a `matrix
     for f in face_list:
         flower |= f.linear_extrude(height=4)
     flower.show()
+
+    # Select faces
+    top = cube(10).faces().facing([0, 0, 1]).max_along([0, 0, 1])
     ```
 
 ---
 
 ## edges
 
-Get a list of edge solids from a face or 2D object.
+Get a list of edge solids from a 3D object, a face or a 2D object.
 
 **Syntax:**
 
@@ -202,7 +211,12 @@ Get a list of edge solids from a face or 2D object.
     edges(obj)
     ```
 
-**Returns:** A list of edge solids, each with a `.matrix` attribute.
+**Returns:** A [FrameList](frames.md#framelist) of 1D edge solids (`edge(len, center=True).multmatrix()`). Each edge's `e["matrix"]` is a [Frame](frames.md#frame) with its origin at the center of the edge and its local X axis along the edge. `e["edge_id"]` marks it as an edge, so it is read as a line in [construction](frames.md#construction-intersect-and-combine).
+
+- **2D objects and faces:** the edges of the outlines; local Z is the normal of the outline.
+- **3D objects:** the edges between two faces as [faces](#faces) reports them; edges inside a merged flat face are not included. Local Z points outward, halfway between the normals of the two faces, and local Y = Z × X. Each edge also has:
+    - `e["face_ids"]`: the ids of the adjacent faces, matching `f["face_id"]` of `faces()`
+    - `e["angle"]`: the angle between the two face normals in degrees (0 = flat, 90 = cube edge)
 
 **Examples:**
 
@@ -214,6 +228,16 @@ Get a list of edge solids from a face or 2D object.
     sq = square(10)
     edge_list = sq.edges()
     print(len(edge_list))
+
+    # Edges along X
+    print(len(edge_list.parallel([1, 0, 0])))   # 2
+
+    # 3D: the four vertical edges of a cube
+    vertical = cube(10).edges().parallel([0, 0, 1])
+    print(len(vertical))                         # 4
+
+    # sharp edges only, e.g. on a faceted object
+    sharp = sphere(10, style="octa", fn=4).edges().where(lambda e: e["angle"] > 60)
     ```
 
 ---

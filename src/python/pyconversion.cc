@@ -220,6 +220,70 @@ int python_vectorval(PyObject *vec, int minval, int maxval, double *x, double *y
   return 1;
 }
 
+// Wrap a plain list into a list subclass from the pure-Python module
+// pythonscad._frame (e.g. "Frame" or "FrameList"). Steals the reference to
+// `list`. Falls back to returning the plain list if the module or class is
+// not available, so callers always get at least a list.
+PyObject *python_wrap_list_as(PyObject *list, const char *classname)
+{
+  if (list == nullptr) return nullptr;
+  PyObject *mod = PyImport_ImportModule("pythonscad._frame");
+  if (mod == nullptr) {
+    PyErr_Clear();
+    return list;
+  }
+  PyObject *cls = PyObject_GetAttrString(mod, classname);
+  Py_DECREF(mod);
+  if (cls == nullptr) {
+    PyErr_Clear();
+    return list;
+  }
+  PyObject *wrapped = PyObject_CallFunctionObjArgs(cls, list, NULL);
+  Py_DECREF(cls);
+  if (wrapped == nullptr) {
+    PyErr_Clear();
+    return list;
+  }
+  Py_DECREF(list);
+  return wrapped;
+}
+
+// Frame methods on faces and edges: an attribute of these names that is not
+// found on the object is looked up on its Frame (pythonscad._frame._frame_attr),
+// so face.intersect(...) works like face["matrix"].intersect(...).
+// Returns nullptr and leaves the pending AttributeError untouched otherwise.
+PyObject *python_frame_attr(PyObject *obj, PyObject *key)
+{
+  static const char *const names[] = {"intersect", "combine",     "normal",    "height",
+                                      "is_facing", "is_parallel", "z_along_x", "kind"};
+  bool known = false;
+  for (const char *name : names)
+    if (PyUnicode_Check(key) && PyUnicode_CompareWithASCIIString(key, name) == 0) known = true;
+  if (!known) return nullptr;
+
+  PyObject *etype, *evalue, *etb;
+  PyErr_Fetch(&etype, &evalue, &etb);
+  PyObject *result = nullptr;
+  PyObject *mod = PyImport_ImportModule("pythonscad._frame");
+  if (mod != nullptr) {
+    PyObject *fn = PyObject_GetAttrString(mod, "_frame_attr");
+    Py_DECREF(mod);
+    if (fn != nullptr) {
+      result = PyObject_CallFunctionObjArgs(fn, obj, key, NULL);
+      Py_DECREF(fn);
+    }
+  }
+  if (result != nullptr) {
+    Py_XDECREF(etype);
+    Py_XDECREF(evalue);
+    Py_XDECREF(etb);
+    return result;
+  }
+  PyErr_Clear();
+  PyErr_Restore(etype, evalue, etb);
+  return nullptr;
+}
+
 PyObject *python_frommatrix(const Matrix4d& mat)
 {
   PyObject *pyo = PyList_New(4);
@@ -228,7 +292,7 @@ PyObject *python_frommatrix(const Matrix4d& mat)
     for (int j = 0; j < 4; j++) PyList_SetItem(row, j, PyFloat_FromDouble(mat(i, j)));
     PyList_SetItem(pyo, i, row);
   }
-  return pyo;
+  return python_wrap_list_as(pyo, "Frame");
 }
 
 int python_tomatrix(PyObject *pyt, Matrix4d& mat)
