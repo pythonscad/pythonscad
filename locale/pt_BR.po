@@ -3367,10 +3367,6 @@ msgstr ""
 "O driver de joystick usa o dispositivo de joystick do Linux (fixo em /dev/"
 "input/js0), somente Linux."
 
-#: src/gui/input/AxisConfigWidget.h:100
-msgid "The QGAMEPAD driver is for multiplattform Gamepad Support."
-msgstr "O driver QGAMEPAD é para suporte a gamepad multiplataforma."
-
 #: src/gui/input/ButtonConfigWidget.cc:249
 msgid "Toggle Perspective"
 msgstr "Alternar Perspectiva"
