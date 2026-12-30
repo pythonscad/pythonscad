@@ -1928,6 +1928,7 @@ void MainWindow::on_fileActionPythonCreateVenv_triggered()
   }
 
   const auto& path = venvDir.absolutePath().toStdString();
+  auto guard = scopedSetCurrentOutput();
   LOG("Creating Python virtual environment in '%1$s'...", path);
   QProgressDialog progress(_("Creating Python virtual environment. Please wait..."), QString(), 0, 0,
                            this);
@@ -2858,11 +2859,12 @@ void MainWindow::on_designAction3DPrint_triggered()
   }
   clearPendingAfterRender();
 
+  auto guard = scopedSetCurrentOutput();
   PrintInitDialog printInitDialog;
   const auto status = printInitDialog.exec();
 
   if (status == QDialog::Accepted) {
-    auto guard = scopedSetCurrentOutput();
+    auto guard2 = scopedSetCurrentOutput();
     const print_service_t serviceType = printInitDialog.getServiceType();
     const QString serviceName = printInitDialog.getServiceName();
     const FileFormat fileFormat = printInitDialog.getFileFormat();
