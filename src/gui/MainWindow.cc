@@ -5418,17 +5418,20 @@ void MainWindow::errorLogOutput(const Message& log_msg)
 
 void MainWindow::setCurrentOutput()
 {
-  set_output_handler(&MainWindow::consoleOutput, &MainWindow::errorLogOutput, this);
+  set_output_handler(
+    {.output = &MainWindow::consoleOutput, .diagnostic = &MainWindow::errorLogOutput, .userdata = this});
 }
 
 void MainWindow::hideCurrentOutput()
 {
-  set_output_handler(&MainWindow::noOutputConsole, &MainWindow::noOutputErrorLog, this);
+  set_output_handler({.output = &MainWindow::noOutputConsole,
+                      .diagnostic = &MainWindow::noOutputErrorLog,
+                      .userdata = this});
 }
 
 void MainWindow::clearCurrentOutput()
 {
-  set_output_handler(nullptr, nullptr, nullptr);
+  set_output_handler({});
 }
 
 void MainWindow::openCSGSettingsChanged()
