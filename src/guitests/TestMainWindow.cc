@@ -15,6 +15,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QUrl>
+#include <Qsci/qsciscintilla.h>
 
 #include "gui/ColorLabel.h"
 #include "gui/ColorList.h"
