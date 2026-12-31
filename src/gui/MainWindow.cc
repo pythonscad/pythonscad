@@ -1928,6 +1928,7 @@ void MainWindow::on_fileActionPythonCreateVenv_triggered()
   }
 
   const auto& path = venvDir.absolutePath().toStdString();
+  auto guard = scopedSetCurrentOutput();
   LOG("Creating Python virtual environment in '%1$s'...", path);
   QProgressDialog progress(_("Creating Python virtual environment. Please wait..."), QString(), 0, 0,
                            this);
@@ -2858,11 +2859,12 @@ void MainWindow::on_designAction3DPrint_triggered()
   }
   clearPendingAfterRender();
 
+  auto guard = scopedSetCurrentOutput();
   PrintInitDialog printInitDialog;
   const auto status = printInitDialog.exec();
 
   if (status == QDialog::Accepted) {
-    auto guard = scopedSetCurrentOutput();
+    auto guard2 = scopedSetCurrentOutput();
     const print_service_t serviceType = printInitDialog.getServiceType();
     const QString serviceName = printInitDialog.getServiceName();
     const FileFormat fileFormat = printInitDialog.getFileFormat();
@@ -5418,17 +5420,20 @@ void MainWindow::errorLogOutput(const Message& log_msg)
 
 void MainWindow::setCurrentOutput()
 {
-  set_output_handler(&MainWindow::consoleOutput, &MainWindow::errorLogOutput, this);
+  set_output_handler(
+    {.output = &MainWindow::consoleOutput, .diagnostic = &MainWindow::errorLogOutput, .userdata = this});
 }
 
 void MainWindow::hideCurrentOutput()
 {
-  set_output_handler(&MainWindow::noOutputConsole, &MainWindow::noOutputErrorLog, this);
+  set_output_handler({.output = &MainWindow::noOutputConsole,
+                      .diagnostic = &MainWindow::noOutputErrorLog,
+                      .userdata = this});
 }
 
 void MainWindow::clearCurrentOutput()
 {
-  set_output_handler(nullptr, nullptr, nullptr);
+  set_output_handler({});
 }
 
 void MainWindow::openCSGSettingsChanged()

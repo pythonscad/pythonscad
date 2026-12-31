@@ -641,6 +641,7 @@ bool TabManager::canCloseTabs() const
   // While a preview or render is running, the rendered tab's node tree is still in use (a render
   // evaluates it in a worker thread), and closing that tab would free it.
   if (GuiLocker::isLocked()) {
+    auto guard = parent->scopedSetCurrentOutput();
     LOG(message_group::UI_Warning, _("Can't close a tab during a preview or render."));
     return false;
   }
@@ -748,6 +749,7 @@ void TabManager::actionNew()
 void TabManager::open(const QString& filename)
 {
   assert(!filename.isEmpty());
+  auto guard = parent->scopedSetCurrentOutput();
 
   // Note: gvim is intentionally NOT called here.
   // tabSwitched() is triggered by setCurrentWidget() or createTab() below,
@@ -825,6 +827,7 @@ void TabManager::syncExistingTabWithDisk(EditorInterface *edt)
 void TabManager::createTab(const QString& filename, bool initializeEmptyEditor)
 {
   assert(parent != nullptr);
+  auto guard = parent->scopedSetCurrentOutput();
 
   auto scintillaEditor = new ScintillaEditor(tabWidget);
   editor = scintillaEditor;
@@ -1345,6 +1348,7 @@ void TabManager::updateTabIcon(EditorInterface *edt)
 
 bool TabManager::refreshDocument()
 {
+  auto guard = parent->scopedSetCurrentOutput();
   bool file_opened = false;
   if (!editor->filepath.isEmpty()) {
     QFile file(editor->filepath);
@@ -2333,6 +2337,7 @@ bool TabManager::save(EditorInterface *edt)
 
 bool TabManager::save(EditorInterface *edt, const QString& path)
 {
+  auto guard = parent->scopedSetCurrentOutput();
   // If available (>= Qt 5.1), use QSaveFile to ensure the file is not
   // destroyed if the device is full. Unfortunately this is not working
   // as advertised (at least in Qt 5.3) as it does not detect the device
