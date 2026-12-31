@@ -25,7 +25,7 @@ WARNING: Cylinder arguments ambiguous: both "r" and "r1" specified in file error
 WARNING: Cylinder arguments ambiguous: both "d" and "r1" specified in file errors-warnings.scad, line 35
 WARNING: Unknown color name "notAName" in file errors-warnings.scad, line 43
 WARNING: Python: 'function not executed' in file errors-warnings.scad, line 44
-WARNING: $fs too small - clamping to 0.010000 in file errors-warnings.scad, line 46
+WARNING: $fs too small - clamping to 0.001000 in file errors-warnings.scad, line 46
 WARNING: $fa too small - clamping to 0.010000 in file errors-warnings.scad, line 47
 WARNING: $fs too small - clamping to 0.001000 in file errors-warnings.scad, line 54
 WARNING: $fa too small - clamping to 0.010000 in file errors-warnings.scad, line 55
