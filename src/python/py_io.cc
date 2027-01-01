@@ -1442,9 +1442,9 @@ PyObject *python_rendervars(PyObject *self, PyObject *args, PyObject *kwargs)
   if (!isnan(vpd)) renderVarsSet->camera.viewer_distance = vpd;
   if (!isnan(vpf)) renderVarsSet->camera.fov = vpf;
   if (vpt != nullptr && !python_vectorval(vpt, 3, 3, &x, &y, &z))
-    renderVarsSet->camera.object_trans = Vector3d(x, y, z);
+    renderVarsSet->camera.setVpt(x, y, z);
   if (vpr != nullptr && !python_vectorval(vpr, 3, 3, &x, &y, &z))
-    renderVarsSet->camera.object_rot = Vector3d(x, y, z);
+    renderVarsSet->camera.setVpr(x, y, z);
 
   Py_RETURN_NONE;
 }
