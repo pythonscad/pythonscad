@@ -724,6 +724,7 @@ def main():
               "src/python/py_analysis.cc",
               "src/python/py_ops.cc",
               "src/python/py_io.cc",
+              "src/python/py_animate.cc",
               "src/python/pyconversion.cc",
               "src/python/pydata.cc",
               "src/python/pyopenscad.cc",

@@ -560,6 +560,7 @@ void ParameterWidget::setSessionState(const QByteArray& state)
 void ParameterWidget::applyParameters(SourceFile *sourceFile)
 {
   this->parameters.apply(sourceFile);
+  valuesChanged = false;
 }
 
 bool ParameterWidget::childHasFocus()
@@ -596,6 +597,7 @@ void ParameterWidget::emitParametersChanged()
 
 void ParameterWidget::autoPreview(bool immediate)
 {
+  valuesChanged = true;
   autoPreviewTimer.stop();
   if (checkBoxAutoPreview->isChecked()) {
     if (immediate) {

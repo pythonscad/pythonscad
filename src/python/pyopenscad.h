@@ -1,5 +1,6 @@
 #include <Python.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -108,6 +109,9 @@ extern PyTypeObject PyOpenSCADBoundMemberType;
 extern PyObject *python_result_obj;
 extern std::vector<SelectedObject> python_result_handle;
 extern void python_catch_error(std::string& errorstr);
+// Call run() with the GIL held. What it prints goes to the log, the returned
+// string has the exception it raised and its output to stderr.
+std::string python_run_captured(const std::function<PyObject *()>& run);
 
 extern bool python_active;
 extern fs::path python_scriptpath;

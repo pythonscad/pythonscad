@@ -8,8 +8,11 @@
 #include <QPalette>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QSignalBlocker>
+#include <QSlider>
 #include <QTimer>
 #include <QWidget>
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -17,6 +20,9 @@
 #include "gui/MainWindow.h"
 #include "gui/UIUtils.h"
 #include "openscad_gui.h"
+#ifdef ENABLE_PYTHON
+#include "python/py_animate.h"
+#endif
 #include "utils/printutils.h"
 
 Animate::Animate(QWidget *parent) : QWidget(parent)
@@ -46,6 +52,17 @@ void Animate::initGUI()
 
   animateTimer = new QTimer(this);
   connect(animateTimer, &QTimer::timeout, this, &Animate::incrementTVal);
+
+  requestTimer = new QTimer(this);
+  requestTimer->setSingleShot(true);
+  requestTimer->setInterval(20);
+  connect(requestTimer, &QTimer::timeout, this, &Animate::showRequestedPythonFrame);
+
+  frameSlider->hide();
+  connect(frameSlider, &QSlider::valueChanged, this, [this](int value) {
+    pauseAnimation();
+    requestPythonFrame(value);
+  });
 }
 
 void Animate::setMainWindow(MainWindow *mainWindow)
@@ -68,6 +85,19 @@ void Animate::connectAction(QAction *action, QPushButton *button)
 
 void Animate::on_e_tval_textChanged(const QString&)
 {
+#ifdef ENABLE_PYTHON
+  if (pythonMode) {
+    bool ok;
+    const size_t frame = this->e_tval->text().toUInt(&ok);
+    const auto state = python_animation_state();
+    // Only what is recorded: a typo must not compute millions of frames
+    if (ok && frame >= state.first && frame < state.end) {
+      pauseAnimation();
+      requestPythonFrame(frame);
+    }
+    return;
+  }
+#endif
   double t = this->e_tval->text().toDouble(&this->tOK);
   // Clamp t to 0-1
   if (this->tOK) {
@@ -95,6 +125,16 @@ void Animate::on_e_fsteps_textChanged(const QString&)
 void Animate::updatedAnimFpsAndAnimSteps()
 {
   animateTimer->stop();
+  if (pythonMode) {
+    const double fps = this->e_fps->text().toDouble(&this->fpsOK);
+    if (this->fpsOK && fps > 0 && !pythonPaused) {
+      animateTimer->setSingleShot(false);
+      animateTimer->setInterval(std::max(1, int(1000 / fps)));
+      animateTimer->start();
+    }
+    updatePauseButtonIcon();
+    return;
+  }
 
   int numsteps = this->e_fsteps->text().toInt(&this->steps_ok);
   if (this->steps_ok) {
@@ -142,6 +182,10 @@ void Animate::on_e_dump_toggled(bool checked)
 // Only called from animate_timer
 void Animate::incrementTVal()
 {
+  if (pythonMode) {
+    advancePythonAnimation();
+    return;
+  }
   if (this->animNumSteps == 0) return;
 
   if (mainWindow->parameterDock->isVisible()) {
@@ -186,6 +230,7 @@ void Animate::updateTVal()
 
 void Animate::pauseAnimation()
 {
+  if (pythonMode) pythonPaused = true;
   animateTimer->stop();
   updatePauseButtonIcon();
 }
@@ -193,9 +238,9 @@ void Animate::pauseAnimation()
 void Animate::on_pauseButton_pressed()
 {
   if (animateTimer->isActive()) {
-    animateTimer->stop();
-    updatePauseButtonIcon();
+    pauseAnimation();
   } else {
+    pythonPaused = false;
     this->updatedAnimFpsAndAnimSteps();
   }
 }
@@ -228,6 +273,7 @@ void Animate::editorContentChanged()
 
 void Animate::animateUpdate()
 {
+  if (pythonMode) return;
   if (mainWindow->animateDockContents->isVisible()) {
     double fps = this->e_fps->text().toDouble(&this->fpsOK);
     if (this->fpsOK && fps <= 0 && !animateTimer->isActive()) {
@@ -246,6 +292,9 @@ bool Animate::dumpPictures()
 
 int Animate::nextFrame()
 {
+#ifdef ENABLE_PYTHON
+  if (pythonMode) animStep = static_cast<int>(python_animation_state().current);
+#endif
   if (animDumping && animDumpStartStep == animStep) {
     animDumping = false;
     e_dump->setChecked(false);
@@ -306,6 +355,12 @@ double Animate::getAnimTval()
 void Animate::on_pushButton_MoveToBeginning_clicked()
 {
   pauseAnimation();
+#ifdef ENABLE_PYTHON
+  if (pythonMode) {
+    requestPythonFrame(python_animation_state().first);
+    return;
+  }
+#endif
   this->animStep = 0;
   this->updateTVal();
 }
@@ -313,6 +368,13 @@ void Animate::on_pushButton_MoveToBeginning_clicked()
 void Animate::on_pushButton_StepBack_clicked()
 {
   pauseAnimation();
+#ifdef ENABLE_PYTHON
+  if (pythonMode) {
+    const auto state = python_animation_state();
+    if (state.current > state.first) requestPythonFrame(state.current - 1);
+    return;
+  }
+#endif
   this->animStep -= 1;
   this->updateTVal();
 }
@@ -320,6 +382,12 @@ void Animate::on_pushButton_StepBack_clicked()
 void Animate::on_pushButton_StepForward_clicked()
 {
   pauseAnimation();
+#ifdef ENABLE_PYTHON
+  if (pythonMode) {
+    requestPythonFrame(python_animation_state().current + 1);
+    return;
+  }
+#endif
   this->animStep += 1;
   this->updateTVal();
 }
@@ -327,6 +395,143 @@ void Animate::on_pushButton_StepForward_clicked()
 void Animate::on_pushButton_MoveToEnd_clicked()
 {
   pauseAnimation();
+#ifdef ENABLE_PYTHON
+  if (pythonMode) {
+    requestPythonFrame(python_animation_state().end - 1);
+    return;
+  }
+#endif
   this->animStep = this->animNumSteps - 1;
   this->updateTVal();
+}
+
+bool Animate::hasPythonAnimation() const
+{
+#ifdef ENABLE_PYTHON
+  // Another window or tab may have run a script since
+  const auto state = python_animation_state();
+  return pythonMode && state.active && state.generation == pythonGeneration;
+#else
+  return false;
+#endif
+}
+
+void Animate::setPythonMode(bool enabled)
+{
+  if (pythonMode == enabled) return;
+
+  const QSignalBlocker blockTval(e_tval), blockFps(e_fps), blockSteps(e_fsteps);
+  animateTimer->stop();
+  requestTimer->stop();
+  if (enabled) {
+    savedTval = e_tval->text();
+    savedFps = e_fps->text();
+    savedSteps = e_fsteps->text();
+    label_time->setText(_("Frame:"));
+  } else {
+    mainWindow->qglview->setKeyCapture(false);
+    e_tval->setText(savedTval);
+    e_fps->setText(savedFps);
+    e_fsteps->setText(savedSteps);
+    this->e_fps->text().toDouble(&this->fpsOK);
+    this->e_fsteps->text().toInt(&this->steps_ok);
+    label_time->setText(_("Time:"));
+  }
+  e_fsteps->setReadOnly(enabled);
+  frameSlider->setVisible(enabled);
+  pythonMode = enabled;
+  pythonPaused = false;
+  pythonFps = 0;
+  animDumping = false;
+  updatePauseButtonIcon();
+}
+
+void Animate::updatePythonAnimation()
+{
+#ifdef ENABLE_PYTHON
+  const auto state = python_animation_state();
+  setPythonMode(state.active);
+  if (!state.active) return;
+
+  // The script gets the focus again with its first call of keys()
+  if (state.generation != pythonGeneration) mainWindow->qglview->setKeyCapture(false);
+  pythonGeneration = state.generation;
+  requestTimer->stop();
+  // Keep a speed which was chosen in the widget until the script asks for a different one
+  if (state.fps != pythonFps) {
+    const QSignalBlocker block(e_fps);
+    pythonFps = state.fps;
+    e_fps->setText(QString::number(state.fps));
+  }
+  this->steps_ok = true;
+  showPythonState();
+  // Without the controls there is no way to stop it
+  if (mainWindow->animateDock->isHidden()) {
+    mainWindow->animateDock->show();
+    mainWindow->animateDock->raise();
+  }
+  updatedAnimFpsAndAnimSteps();
+#endif
+}
+
+void Animate::showPythonState()
+{
+#ifdef ENABLE_PYTHON
+  const auto state = python_animation_state();
+  mainWindow->qglview->setKeyCapture(state.usesKeys);
+  const QSignalBlocker blockTval(e_tval), blockSteps(e_fsteps), blockSlider(frameSlider);
+  e_tval->setText(QString::number(state.current));
+  // An open end is marked with "+", the number is what was computed so far
+  const size_t total = state.finished || state.limit == 0 ? state.end : state.limit;
+  e_fsteps->setText(QString::number(total) + (state.finished || state.limit > 0 ? "" : "+"));
+  frameSlider->setRange(static_cast<int>(state.first), static_cast<int>(state.end) - 1);
+  frameSlider->setValue(static_cast<int>(state.current));
+#endif
+}
+
+void Animate::advancePythonAnimation()
+{
+#ifdef ENABLE_PYTHON
+  if (!hasPythonAnimation()) {
+    setPythonMode(false);
+    return;
+  }
+  // No frame is skipped when the computer is too slow, the animation just takes longer
+  if (!mainWindow->canShowAnimationFrame()) return;
+  if (mainWindow->parameterDock->isVisible() &&
+      mainWindow->activeEditor->parameterWidget->childHasFocus()) {
+    return;
+  }
+
+  const auto before = python_animation_state();
+  if (!mainWindow->showAnimationFrame(before.current + 1)) {
+    const auto state = python_animation_state();
+    if (state.failed && !before.failed) pauseAnimation();
+    else if (state.finished) mainWindow->showAnimationFrame(state.first);
+  }
+  showPythonState();
+#endif
+}
+
+void Animate::requestPythonFrame(size_t frame)
+{
+  requestedFrame = frame;
+  showRequestedPythonFrame();
+}
+
+void Animate::showRequestedPythonFrame()
+{
+#ifdef ENABLE_PYTHON
+  requestTimer->stop();
+  if (!hasPythonAnimation()) {
+    setPythonMode(false);
+    return;
+  }
+  if (GuiLocker::isLocked()) {
+    requestTimer->start();  // the previous frame is not done, only the latest request counts
+    return;
+  }
+  mainWindow->showAnimationFrame(requestedFrame);
+  showPythonState();
+#endif
 }

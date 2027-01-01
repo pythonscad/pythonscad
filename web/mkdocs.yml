@@ -103,6 +103,7 @@ nav:
       - I/O and Integration: reference/io.md
       - Math Functions: reference/math.md
       - Special Variables: reference/variables.md
+      - Animation: reference/animation.md
       - Customizer: reference/customizer.md
       - Surface: reference/surface.md
       - Sheet: reference/sheet.md

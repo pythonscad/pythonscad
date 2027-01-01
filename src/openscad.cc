@@ -128,6 +128,7 @@
 #include "utils/printutils.h"
 
 #ifdef ENABLE_PYTHON
+#include "python/py_animate.h"
 #include "python/python_public.h"
 #endif
 #include "genlang/genlang.h"
@@ -441,7 +442,12 @@ int do_export(const CommandLine& cmd, const RenderVariables& render_variables, F
   PRINTDB("BuiltinContext:\n%s", builtin_context->dump());
 #endif
 
-  AbstractNode::resetIndexCounter();
+#ifdef ENABLE_PYTHON
+  // The frames of an animation share nodes which were created by the script.
+  // Restarting the counter would give nodes of later frames the same index.
+  if (!python_animation_state().active)
+#endif
+    AbstractNode::resetIndexCounter();
   std::shared_ptr<const FileContext> file_context;
   std::shared_ptr<AbstractNode> absolute_root_node;
 
@@ -753,13 +759,20 @@ int cmdline(const CommandLine& cmd)
     for (unsigned frame = start_frame; frame < limit_frame; ++frame) {
       render_variables.time = frame * (1.0 / cmd.animate.frames);
 #ifdef ENABLE_PYTHON
-      if (python_active) {
+      // A script which calls animate() runs only once
+      if (python_active && !python_animation_state().active) {
         initPython(PlatformUtils::applicationPath(), cmd.filename, &render_variables);
         auto error = evaluatePython(commandline_commands);
         if (error.size() > 0) LOG(error.c_str());
         error = evaluatePython(text_py);
         if (error.size() > 0) LOG(error.c_str());
         finishPython();
+      }
+      if (python_animation_state().active && !python_animation_seek(frame)) {
+        const auto state = python_animation_state();
+        if (state.failed) return 1;
+        LOG("The animation ended after %1$d frames", state.end);
+        break;
       }
 #endif
 

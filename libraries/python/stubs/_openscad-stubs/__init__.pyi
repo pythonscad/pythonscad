@@ -1,7 +1,7 @@
 """ PythonSCAD Stub File for use in editors like Visual Studio Code """
 
 from enum import Enum
-from typing import Callable, Any, Iterator, List, Literal, Mapping, Optional, Self, Sequence, TYPE_CHECKING, Union, overload
+from typing import Callable, Any, Iterable, Iterator, List, Literal, Mapping, Optional, Self, Sequence, TYPE_CHECKING, Union, overload
 
 if TYPE_CHECKING:
     import numpy as np
@@ -1417,6 +1417,32 @@ def surface(
 
     Returns:
         A 3d object generated from the imported height map.
+    """
+    ...
+
+def keys() -> frozenset[str]:
+    """Get the keys which are pressed while the 3D view has the focus.
+
+    For use in a generator for animate(). Keys which were only hit for a moment
+    since the last frame are included.
+
+    Returns:
+        Names such as "left", "right", "up", "down", "space", "enter", "escape",
+        "tab", "backspace", "shift", "ctrl", or the character: "a", "1", "+".
+    """
+    ...
+
+def animate(scenes: Iterable[PyOpenSCADs | None], fps: float = 25, frames: int | None = None) -> None:
+    """Animate the solids which a generator yields, one per frame.
+
+    The script runs once and the generator continues from frame to frame, so its
+    local variables keep their values. It may be endless. Objects which the script
+    passes to show() itself are visible in all frames.
+
+    Args:
+        scenes: Generator, or any other iterable, of solids or lists of solids.
+        fps: Frames per second for the playback.
+        frames: Number of frames. Defaults to all that the generator yields.
     """
     ...
 

@@ -66,23 +66,23 @@ Minimum circumferential length for each segment of a curve. Smaller values produ
 
 ---
 
-## time
+## t
 
-Animation time step, ranging from 0 to 1. Updated by PythonSCAD's animation system. Equivalent to OpenSCAD's `$t`.
+Animation time step, ranging from 0 to 1. Updated by PythonSCAD's animation system. Equivalent to OpenSCAD's `$t`. For frames which depend on earlier ones see [animate](animation.md).
 
 === "Python"
 
     ```python
     from pythonscad import *
 
-    cube(10).rotate([0, 0, time * 360]).show()
+    cube(10).rotate([0, 0, t * 360]).show()
     ```
 
 ---
 
 ## phi
 
-Convenience variable equal to `2 * PI * time`. Useful for smooth cyclic animations.
+Convenience variable equal to `2 * PI * t`. Useful for smooth cyclic animations.
 
 === "Python"
 

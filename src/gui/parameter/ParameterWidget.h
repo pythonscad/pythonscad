@@ -55,6 +55,7 @@ private:
   QString invalidJsonFile;  // set if a json file was read that could not be parsed
   QTimer autoPreviewTimer;
   bool modified = false;
+  bool valuesChanged = false;
   QByteArray pendingSessionState;  // customizer state to apply on next setParameters()
   // UI state captured before a teardown and reapplied by rebuildWidgets().
   std::map<QString, bool> savedGroupStates;
@@ -78,6 +79,8 @@ public:
   void setSessionState(const QByteArray& state);
   void applyParameters(SourceFile *sourceFile);
   bool childHasFocus();
+  // Values were changed which the design has not been run with yet
+  bool hasChangedValues() const { return valuesChanged; }
   bool isModified() const { return modified; }
 
   /// Companion customizer JSON path for a design file (same basename, .json extension).

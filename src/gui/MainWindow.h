@@ -247,6 +247,8 @@ public:
   void cancelRenderForEditor(EditorInterface *editor);
   void compileCSGThread();
   void csgRenderFinished();
+  bool showAnimationFrame(size_t frame);
+  bool canShowAnimationFrame() const;
   void showFind(bool doFindAndReplace);
   void setFindState(int state);
   void refreshFindIndicators();
@@ -278,6 +280,9 @@ private:
   void loadViewSettings();
   void loadDesignSettings();
   void prepareCompile(const char *afterCompileSlot, bool procevents, bool preview);
+  bool reuseAnimationFrame();
+  // The next compile() shows a frame of the animation, without running the script
+  bool animationFrameOnly{false};
   void saveBackup();
   void writeBackup(QFile *file);
   void show_examples();

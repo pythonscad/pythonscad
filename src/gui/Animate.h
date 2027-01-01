@@ -40,7 +40,12 @@ public:
   const QList<QAction *>& actions();
   double getAnimTval();
 
+  // True while the widget controls a script which called animate()
+  bool hasPythonAnimation() const;
+
 public slots:
+  // Called after each run of a design, enters or leaves the mode for animate()
+  void updatePythonAnimation();
   void animateUpdate();
   void cameraChanged();
   void editorContentChanged();
@@ -60,6 +65,22 @@ private:
 
   void updatePauseButtonIcon();
   void connectAction(QAction *, QPushButton *);
+
+  void setPythonMode(bool enabled);
+  void advancePythonAnimation();
+  void requestPythonFrame(size_t frame);
+  void showRequestedPythonFrame();
+  void showPythonState();
+
+  // The iterator of animate() defines the frames: there is no $t, and the
+  // number of frames may be unknown. Steps and time get a different meaning.
+  bool pythonMode{false};
+  bool pythonPaused{false};
+  unsigned pythonGeneration{0};
+  double pythonFps{0};
+  size_t requestedFrame{0};
+  QTimer *requestTimer;
+  QString savedTval, savedFps, savedSteps;  // of the fields, to restore them
 
   double animTVal;
   bool animDumping;

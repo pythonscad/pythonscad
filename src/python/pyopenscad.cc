@@ -34,6 +34,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -59,6 +60,7 @@
 
 #include "pyopenscad.h"
 #include "pymodulecleanup.h"
+#include "py_animate.h"
 #include "pydata.h"
 #include "python_runtime.h"
 #include "core/CsgOpNode.h"
@@ -1215,6 +1217,8 @@ void initPython(const std::string& binDir, const std::string& scriptpath, const 
       CleanupGil() : s(PyGILState_Ensure()) {}
       ~CleanupGil() { PyGILState_Release(s); }
     } cleanupGilScope;
+    // A running generator still needs the globals which are removed below
+    python_animation_reset();
     PyObject *maindict = PyModule_GetDict(pythonMainModule.get());
     PyObject *mainKeyList = PyDict_Keys(maindict);
     if (mainKeyList != nullptr) {
@@ -1830,23 +1834,18 @@ bool python_call_static_editor_method(const std::string& className, const std::s
 void finishPython(void)
 {
   if (!pythonDryRun) {
-    show_final();
+    if (!python_animation_start()) show_final();
   }
   pythonDryRun = false;
 }
 
 int debug_num, debug_cnt;  // Hidden debug aid
 
-std::string evaluatePython(const std::string& code, bool dry_run)
+std::string python_run_captured(const std::function<PyObject *()>& run)
 {
   std::string error;
-  genlang_result_node = nullptr;
-  python_result_handle.clear();
-  PyObjectUniquePtr pyExcValue(nullptr, &PyObjectDeleter);
-  PyObjectUniquePtr pyExcTraceback(nullptr, &PyObjectDeleter);
   /* special python code to catch errors from stdout and stderr and make them available in OpenSCAD
    * console */
-  pythonDryRun = dry_run;
   if (!pythonMainModuleInitialized) return "Python not initialized";
   struct EvaluatePythonGil {
     bool on = false;
@@ -1912,8 +1911,7 @@ stderr_bak = None\n\
   python_orphan_objs.clear();
 #endif
   PyObjectUniquePtr result(nullptr, &PyObjectDeleter);
-  result.reset(PyRun_String(code.c_str(), Py_file_input, pythonInitDict.get(),
-                            pythonInitDict.get())); /* actual code is run here */
+  result.reset(run()); /* actual code is run here */
 
   if (result == nullptr) {
     error = "";
@@ -1960,6 +1958,16 @@ stderr_bak = None\n\
   PyRun_SimpleString(python_exit_code);
 #endif
   return error;
+}
+
+std::string evaluatePython(const std::string& code, bool dry_run)
+{
+  genlang_result_node = nullptr;
+  python_result_handle.clear();
+  pythonDryRun = dry_run;
+  return python_run_captured([&code]() {
+    return PyRun_String(code.c_str(), Py_file_input, pythonInitDict.get(), pythonInitDict.get());
+  });
 }
 
 bool python_set_parameters(const std::string& json)

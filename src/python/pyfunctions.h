@@ -158,6 +158,8 @@ PyObject *python_oo_roof(PyObject *obj, PyObject *args, PyObject *kwargs);
 // Debug and visualization functions
 PyObject *python_show(PyObject *self, PyObject *args, PyObject *kwargs);
 PyObject *python_show_core(PyObject *obj);
+PyObject *python_keys(PyObject *self, PyObject *args);
+PyObject *python_animate(PyObject *self, PyObject *args, PyObject *kwargs);
 PyObject *python_oo_show(PyObject *obj, PyObject *args, PyObject *kwargs);
 PyObject *python_output(PyObject *obj, PyObject *args, PyObject *kwargs);
 PyObject *python_oo_output(PyObject *obj, PyObject *args, PyObject *kwargs);

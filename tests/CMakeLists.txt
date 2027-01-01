@@ -1860,6 +1860,14 @@ if(ENABLE_PYTHON)
   )
   set_property(TEST python-reinit-module-cleanup PROPERTY ENVIRONMENT ${CTEST_ENVIRONMENT})
 
+  # Frames of animate() continue from the ones before, without running the script again
+  add_test(NAME python-animate CONFIGURATIONS Default
+    COMMAND ${Python3_EXECUTABLE} -Xutf8=1
+      ${CMAKE_CURRENT_SOURCE_DIR}/test_python_animate.py
+      ${OPENSCAD_BINPATH}
+  )
+  set_property(TEST python-animate PROPERTY ENVIRONMENT ${CTEST_ENVIRONMENT})
+
   # Layer-2: drive `pythonscad --ipython` through a real PTY (pexpect)
   # so we exercise the actual interactive prompt, not just the
   # non-interactive piped-stdin path covered by `ipython-smoke`. This
