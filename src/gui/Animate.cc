@@ -429,6 +429,7 @@ void Animate::setPythonMode(bool enabled)
     savedSteps = e_fsteps->text();
     label_time->setText(_("Frame:"));
   } else {
+    mainWindow->qglview->setKeyCapture(false);
     e_tval->setText(savedTval);
     e_fps->setText(savedFps);
     e_fsteps->setText(savedSteps);
@@ -452,6 +453,8 @@ void Animate::updatePythonAnimation()
   setPythonMode(state.active);
   if (!state.active) return;
 
+  // The script gets the focus again with its first call of keys()
+  if (state.generation != pythonGeneration) mainWindow->qglview->setKeyCapture(false);
   pythonGeneration = state.generation;
   requestTimer->stop();
   // Keep a speed which was chosen in the widget until the script asks for a different one
@@ -475,6 +478,7 @@ void Animate::showPythonState()
 {
 #ifdef ENABLE_PYTHON
   const auto state = python_animation_state();
+  mainWindow->qglview->setKeyCapture(state.usesKeys);
   const QSignalBlocker blockTval(e_tval), blockSteps(e_fsteps), blockSlider(frameSlider);
   e_tval->setText(QString::number(state.current));
   // An open end is marked with "+", the number is what was computed so far

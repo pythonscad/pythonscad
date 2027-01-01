@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <deque>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -51,6 +52,10 @@ struct Animation {
 
 std::unique_ptr<Animation> animation;
 unsigned generation = 0;
+
+// A key which was hit and released between two frames must not get lost
+std::set<std::string> keysHeld;
+std::set<std::string> keysHit;
 
 // Needs the GIL
 void finish(Animation& anim, bool failed)
@@ -99,6 +104,7 @@ bool recordNextFrame(Animation& anim)
     if (anim.state.limit > 0 && anim.state.end + 1 >= anim.state.limit) finish(anim, false);
     Py_RETURN_NONE;
   });
+  keysHit.clear();  // all calls of keys() for this frame have seen them
   if (!output.empty()) LOG(message_group::Error, Location::NONE, "", output.c_str());
   if (!recorded) {
     shows.clear();
@@ -126,6 +132,9 @@ bool python_animation_seek(size_t frame)
 {
   if (!animation) return false;
   Animation& anim = *animation;
+
+  // Keys which were hit during a replay are not meant for the next new frame
+  if (frame < anim.state.end) keysHit.clear();
 
   bool found = frame >= anim.state.first;
   while (found && frame >= anim.state.end) found = recordNextFrame(anim);
@@ -220,4 +229,40 @@ PyObject *python_animate(PyObject *self, PyObject *args, PyObject *kwargs)
   animation->state.fps = fps;
   animation->state.limit = limit;
   Py_RETURN_NONE;
+}
+
+void python_key_event(const std::string& name, bool pressed)
+{
+  if (pressed) {
+    keysHeld.insert(name);
+    keysHit.insert(name);
+  } else {
+    keysHeld.erase(name);
+  }
+}
+
+void python_keys_clear()
+{
+  keysHeld.clear();
+  keysHit.clear();
+}
+
+PyObject *python_keys(PyObject *self, PyObject *args)
+{
+  if (animation) animation->state.usesKeys = true;
+  PyObject *result = PyFrozenSet_New(nullptr);
+  if (result == nullptr) return nullptr;
+  for (const auto *names : {&keysHeld, &keysHit}) {
+    for (const auto& name : *names) {
+      PyObject *item = PyUnicode_FromStringAndSize(name.data(), static_cast<Py_ssize_t>(name.size()));
+      // PySet_Add() may fill a new frozenset
+      if (item == nullptr || PySet_Add(result, item) < 0) {
+        Py_XDECREF(item);
+        Py_DECREF(result);
+        return nullptr;
+      }
+      Py_DECREF(item);
+    }
+  }
+  return result;
 }

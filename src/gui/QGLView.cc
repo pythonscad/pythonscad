@@ -40,7 +40,9 @@
 #include "glview/glew-utils.h"
 #endif
 
+#include <QHash>
 #include <QImage>
+#include <QKeyEvent>
 #include <QOpenGLWidget>
 #include <QSurfaceFormat>
 #include <QWidget>
@@ -62,6 +64,7 @@
 #include "gui/OpenCSGWarningDialog.h"
 #ifdef ENABLE_PYTHON
 #include <python_public.h>
+#include "python/py_animate.h"
 #endif
 #include <math.h>
 
@@ -286,9 +289,88 @@ void QGLView::paintGL()
   }
 }
 
-#ifdef Q_OS_WIN
+void QGLView::setKeyCapture(bool enabled)
+{
+  if (keyCapture == enabled) return;
+  keyCapture = enabled;
+  capturedKeys.clear();
+#ifdef ENABLE_PYTHON
+  python_keys_clear();
+#endif
+  setFocusPolicy(enabled ? Qt::ClickFocus : Qt::NoFocus);
+  if (enabled) setFocus();
+  else clearFocus();
+}
+
+static QString keyName(const QKeyEvent& event)
+{
+  static const QHash<int, QString> names = {
+    {Qt::Key_Left, "left"},           {Qt::Key_Right, "right"},   {Qt::Key_Up, "up"},
+    {Qt::Key_Down, "down"},           {Qt::Key_Space, "space"},   {Qt::Key_Return, "enter"},
+    {Qt::Key_Enter, "enter"},         {Qt::Key_Escape, "escape"}, {Qt::Key_Tab, "tab"},
+    {Qt::Key_Backtab, "tab"},         {Qt::Key_Shift, "shift"},   {Qt::Key_Control, "ctrl"},
+    {Qt::Key_Backspace, "backspace"},
+  };
+  const auto it = names.find(event.key());
+  if (it != names.end()) return *it;
+  // Latin-1 characters have their code as key, others are only available as text
+  if (event.key() > 0x20 && event.key() <= 0xff) return QString(QChar(event.key())).toLower();
+  const QString text = event.text().toLower();
+  return !text.isEmpty() && text.at(0).isPrint() ? text : QString();
+}
+
+/*!
+   Returns true if the event was a key for the script
+ */
+bool QGLView::captureKey(QEvent *event)
+{
+  if (event->type() == QEvent::FocusOut) {
+    // The release will go to another widget
+    capturedKeys.clear();
+#ifdef ENABLE_PYTHON
+    python_keys_clear();
+#endif
+    return false;
+  }
+  if (event->type() != QEvent::ShortcutOverride && event->type() != QEvent::KeyPress &&
+      event->type() != QEvent::KeyRelease) {
+    return false;
+  }
+
+  auto *key = static_cast<QKeyEvent *>(event);
+  // By scan code, as the character may differ when shift was pressed in between
+  const quint32 code = key->nativeScanCode() ? key->nativeScanCode() : key->nativeVirtualKey();
+  if (event->type() == QEvent::KeyRelease) {
+    if (!key->isAutoRepeat() && capturedKeys.contains(code)) {
+#ifdef ENABLE_PYTHON
+      python_key_event(capturedKeys.value(code).toStdString(), false);
+#endif
+      capturedKeys.remove(code);
+    }
+    return true;
+  }
+
+  // Ctrl+S, F5 etc. still work
+  const bool modifierKey = key->key() == Qt::Key_Control;
+  const QString name = keyName(*key);
+  if (name.isEmpty() || (!modifierKey && (key->modifiers() &
+                                          (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)))) {
+    return false;
+  }
+  key->accept();  // for ShortcutOverride: send it as a key press
+  if (event->type() == QEvent::KeyPress && !key->isAutoRepeat()) {
+    capturedKeys.insert(code, name);
+#ifdef ENABLE_PYTHON
+    python_key_event(name.toStdString(), true);
+#endif
+  }
+  return true;
+}
+
 bool QGLView::event(QEvent *event)
 {
+  if (keyCapture && captureKey(event)) return true;
+#ifdef Q_OS_WIN
   if ((event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide) &&
       mouse_drag_active) {
     // An interrupted drag may miss its release or receive it late. Suppress any late click.
@@ -298,9 +380,9 @@ bool QGLView::event(QEvent *event)
       releaseMouse();
     }
   }
+#endif
   return QOpenGLWidget::event(event);
 }
-#endif
 
 void QGLView::mousePressEvent(QMouseEvent *event)
 {

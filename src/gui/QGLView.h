@@ -7,9 +7,11 @@
 #include <functional>
 #include <memory>
 #include <array>
+#include <QHash>
 #include <QImage>
 #include <QMouseEvent>
 #include <QPoint>
+#include <QString>
 #include <QWheelEvent>
 #include <QWidget>
 #include <QtGlobal>
@@ -55,6 +57,10 @@ public:
   const QImage& grabFrame();
   bool save(const char *filename) const override;
   void resetView();
+
+  // Pass the keys to the script instead of using them as shortcuts, while the
+  // view has the focus. The view only accepts the focus in this mode.
+  void setKeyCapture(bool enabled);
   void viewAll();
   void selectPoint(int x, int y);
   std::shared_ptr<SelectedObject> findObject(int x, int y);
@@ -101,9 +107,10 @@ private:
 #endif
   QImage frame;  // Used by grabFrame() and save()
 
-#ifdef Q_OS_WIN
   bool event(QEvent *event) override;
-#endif
+  bool captureKey(QEvent *event);
+  bool keyCapture{false};
+  QHash<quint32, QString> capturedKeys;  // pressed keys by scan code
   void wheelEvent(QWheelEvent *event) override;
   void mousePressEvent(QMouseEvent *event) override;
   void mouseMoveEvent(QMouseEvent *event) override;

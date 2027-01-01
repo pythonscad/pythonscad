@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 
 /*
  * Animations whose frames are produced by the script, one after the other:
@@ -29,6 +30,7 @@ struct PythonAnimationState {
   size_t current = 0;     // frame selected last
   bool finished = false;  // there are no more frames than the recorded ones
   bool failed = false;    // finished, because the script raised an exception
+  bool usesKeys = false;  // the script has called keys()
 };
 
 PythonAnimationState python_animation_state();
@@ -44,3 +46,7 @@ void python_animation_reset();
 // Called at the end of a script run. Selects the first frame and returns true
 // if the script called animate().
 bool python_animation_start();
+
+// Key presses for keys(). Names are "left", "space", "a", "1" and so on.
+void python_key_event(const std::string& name, bool pressed);
+void python_keys_clear();

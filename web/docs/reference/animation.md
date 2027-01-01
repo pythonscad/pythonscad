@@ -57,6 +57,39 @@ pythonscad --trust-python --animate 100 -o frame.png spring.py
 
 With `--animate-sharding`, each process also has to compute the frames before its own.
 
+## keys
+
+Get the names of the keys which are pressed, to control an animation or a game.
+
+**Syntax:** `keys()`
+
+```python
+from pythonscad import *
+
+def drive():
+    x = 0
+    while True:
+        yield cube(10).right(x)
+        pressed = keys()
+        if "left" in pressed:
+            x -= 2
+        if "right" in pressed:
+            x += 2
+
+animate(drive())
+```
+
+The result is a set of names: `left`, `right`, `up`, `down`, `space`, `enter`,
+`escape`, `tab`, `backspace`, `shift`, `ctrl`, or the character itself in lower
+case, such as `a`, `1` or `+`.
+
+A key counts as long as it is held down. A key which was only hit for a moment
+between two frames is reported once, so that it does not get lost.
+
+The 3D view must have the focus. It gets it when the script calls `keys()` for
+the first time. Click into the view to get it back. Function keys and shortcuts
+with Ctrl still control PythonSCAD. Without a GUI the set is always empty.
+
 ## Animation with the time
 
 Without `animate()`, the whole script runs again for each frame. The variable `t`

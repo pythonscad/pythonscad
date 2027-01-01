@@ -893,6 +893,18 @@ def surface(
     """
     ...
 
+def keys() -> frozenset[str]:
+    """Get the keys which are pressed while the 3D view has the focus.
+
+    For use in a generator for animate(). Keys which were only hit for a moment
+    since the last frame are included.
+
+    Returns:
+        Names such as "left", "right", "up", "down", "space", "enter", "escape",
+        "tab", "backspace", "shift", "ctrl", or the character: "a", "1", "+".
+    """
+    ...
+
 def animate(scenes: Iterable[OpenSCADObjects | None], fps: float = 25, frames: int | None = None) -> None:
     """Animate the solids which a generator yields, one per frame.
 

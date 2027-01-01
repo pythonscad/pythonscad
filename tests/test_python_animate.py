@@ -128,6 +128,16 @@ class AnimateTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("[1, 0, 0, 1]", (self.dir / "f.csg").read_text())
 
+    def test_no_keys_without_gui(self) -> None:
+        r = self.run_script(
+            "def sim():\n"
+            "    yield cube(1)\n"
+            "    print('keys:', keys() == frozenset())\n"
+            "    yield cube(2)\n"
+            "animate(sim())\n", "--animate", "2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("keys: True", r.stderr)
+
     def test_time_variable_still_works(self) -> None:
         r = self.run_script("cube(1).right(1 + t).show()\n", "--animate", "4")
         self.assertEqual(r.returncode, 0, r.stderr)

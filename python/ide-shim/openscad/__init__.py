@@ -30,6 +30,7 @@ __all__ = [
     "color",
     "show",
     "animate",
+    "keys",
     "linear_extrude",
     "rotate_extrude",
     "union",
@@ -105,6 +106,11 @@ def __getattr__(name: str) -> Any:
             return None
 
         return animate
+    if name == "keys":
+        def keys() -> frozenset[str]:
+            return frozenset()
+
+        return keys
     if name == "textmetrics":
         def textmetrics(*args: Any, **kwargs: Any) -> dict[str, Any]:
             return {}
