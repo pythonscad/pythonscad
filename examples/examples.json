@@ -18,6 +18,7 @@
     "transformations.py",
     "handles.py",
     "mesh.py",
+    "animate_collision.py",
     "path_extrude.py",
     "offset.py",
     "sdf.py",
