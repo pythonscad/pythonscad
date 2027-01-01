@@ -34,6 +34,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -1837,16 +1838,11 @@ void finishPython(void)
 
 int debug_num, debug_cnt;  // Hidden debug aid
 
-std::string evaluatePython(const std::string& code, bool dry_run)
+std::string python_run_captured(const std::function<PyObject *()>& run)
 {
   std::string error;
-  genlang_result_node = nullptr;
-  python_result_handle.clear();
-  PyObjectUniquePtr pyExcValue(nullptr, &PyObjectDeleter);
-  PyObjectUniquePtr pyExcTraceback(nullptr, &PyObjectDeleter);
   /* special python code to catch errors from stdout and stderr and make them available in OpenSCAD
    * console */
-  pythonDryRun = dry_run;
   if (!pythonMainModuleInitialized) return "Python not initialized";
   struct EvaluatePythonGil {
     bool on = false;
@@ -1912,8 +1908,7 @@ stderr_bak = None\n\
   python_orphan_objs.clear();
 #endif
   PyObjectUniquePtr result(nullptr, &PyObjectDeleter);
-  result.reset(PyRun_String(code.c_str(), Py_file_input, pythonInitDict.get(),
-                            pythonInitDict.get())); /* actual code is run here */
+  result.reset(run()); /* actual code is run here */
 
   if (result == nullptr) {
     error = "";
@@ -1960,6 +1955,16 @@ stderr_bak = None\n\
   PyRun_SimpleString(python_exit_code);
 #endif
   return error;
+}
+
+std::string evaluatePython(const std::string& code, bool dry_run)
+{
+  genlang_result_node = nullptr;
+  python_result_handle.clear();
+  pythonDryRun = dry_run;
+  return python_run_captured([&code]() {
+    return PyRun_String(code.c_str(), Py_file_input, pythonInitDict.get(), pythonInitDict.get());
+  });
 }
 
 bool python_set_parameters(const std::string& json)
