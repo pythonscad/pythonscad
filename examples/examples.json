@@ -19,6 +19,7 @@
     "handles.py",
     "mesh.py",
     "animate_collision.py",
+    "animate_pong.py",
     "path_extrude.py",
     "offset.py",
     "sdf.py",
