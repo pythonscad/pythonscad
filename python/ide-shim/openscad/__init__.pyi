@@ -1,4 +1,4 @@
-from typing import Any, Sequence, Union, Optional, overload
+from typing import Any, Iterable, Sequence, Union, Optional, overload
 
 OpenSCADObjects = Union["OpenSCADObject", list["OpenSCADObject"]]
 """Type for functions that accept either a single OpenSCAD object or a list of objects."""
@@ -890,6 +890,20 @@ def surface(
 
     Returns:
         A 3d object generated from the imported height map.
+    """
+    ...
+
+def animate(scenes: Iterable[OpenSCADObjects | None], fps: float = 25, frames: int | None = None) -> None:
+    """Animate the solids which a generator yields, one per frame.
+
+    The script runs once and the generator continues from frame to frame, so its
+    local variables keep their values. It may be endless. Objects which the script
+    passes to show() itself are visible in all frames.
+
+    Args:
+        scenes: Generator, or any other iterable, of solids or lists of solids.
+        fps: Frames per second for the playback.
+        frames: Number of frames. Defaults to all that the generator yields.
     """
     ...
 

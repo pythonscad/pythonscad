@@ -60,6 +60,7 @@
 
 #include "pyopenscad.h"
 #include "pymodulecleanup.h"
+#include "py_animate.h"
 #include "pydata.h"
 #include "python_runtime.h"
 #include "core/CsgOpNode.h"
@@ -1216,6 +1217,8 @@ void initPython(const std::string& binDir, const std::string& scriptpath, const 
       CleanupGil() : s(PyGILState_Ensure()) {}
       ~CleanupGil() { PyGILState_Release(s); }
     } cleanupGilScope;
+    // A running generator still needs the globals which are removed below
+    python_animation_reset();
     PyObject *maindict = PyModule_GetDict(pythonMainModule.get());
     PyObject *mainKeyList = PyDict_Keys(maindict);
     if (mainKeyList != nullptr) {
@@ -1831,7 +1834,7 @@ bool python_call_static_editor_method(const std::string& className, const std::s
 void finishPython(void)
 {
   if (!pythonDryRun) {
-    show_final();
+    if (!python_animation_start()) show_final();
   }
   pythonDryRun = false;
 }

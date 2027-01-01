@@ -803,6 +803,9 @@ PyMethodDef PyOpenSCADFunctions[] = {
   {"show", (PyCFunction)python_show, METH_VARARGS | METH_KEYWORDS,
    "Mark object(s) as render output.\n"
    "show(obj)"},
+  {"animate", (PyCFunction)python_animate, METH_VARARGS | METH_KEYWORDS,
+   "Animate the solids which a generator yields, one per frame.\n"
+   "animate(scenes, fps=25, frames=None)"},
   {"separate", (PyCFunction)python_separate, METH_VARARGS | METH_KEYWORDS,
    "Split a compound object into its parts.\n"
    "separate(obj)"},

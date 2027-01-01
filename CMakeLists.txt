@@ -779,6 +779,7 @@ if(ENABLE_PYTHON)
     src/python/py_drc.cc
     src/python/py_ops.cc
     src/python/py_io.cc
+    src/python/py_animate.cc
     src/python/pywidget_bridge.cc
     src/python/pyconversion.cc
     src/python/python_runtime.cc
