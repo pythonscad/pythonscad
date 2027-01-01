@@ -200,6 +200,7 @@
 #include "nettle/base64.h"
 #include "nettle/sha2.h"
 #include "nettle/version.h"
+#include "python/py_animate.h"
 #include "python/python_public.h"
 static size_t curl_download_write(void *ptr, size_t size, size_t nmemb, void *stream)
 {
@@ -1131,6 +1132,8 @@ void MainWindow::compile(bool reload, bool forcedone)
   OpenSCAD::rangeCheck =
     GlobalPreferences::inst()->getValue("advanced/enableParameterRangeCheck").toBool();
 
+  const bool showFrameOnly = std::exchange(animationFrameOnly, false);
+
   try {
     bool shouldcompiletoplevel = false;
     bool didcompile = false;
@@ -1165,6 +1168,8 @@ void MainWindow::compile(bool reload, bool forcedone)
       if (maybeReloadCompanionJson()) {
         shouldcompiletoplevel = true;
       }
+    } else if (showFrameOnly) {
+      didcompile = true;
     } else {
       shouldcompiletoplevel = true;
     }
@@ -1188,6 +1193,7 @@ void MainWindow::compile(bool reload, bool forcedone)
       }
       if (activeEditor->isContentModified()) saveBackup();
       parseTopLevelDocument();
+      animateWidget->updatePythonAnimation();
       didcompile = true;
     }
 
@@ -1428,7 +1434,12 @@ void MainWindow::instantiateRoot()
     LOG("Compiling design (CSG Tree generation)...");
     this->processEvents();
 
-    AbstractNode::resetIndexCounter();
+#ifdef ENABLE_PYTHON
+    // The frames of an animation share nodes which were created by the script.
+    // Restarting the counter would give nodes of later frames the same index.
+    if (!python_animation_state().active)
+#endif
+      AbstractNode::resetIndexCounter();
 
     auto p = doc.empty() ? fs::path{} : doc.parent_path();
     EvaluationSession session{p.string()};
@@ -2738,6 +2749,59 @@ void MainWindow::prepareCompile(const char *afterCompileSlot, bool procevents, b
   this->isPreview = preview;
 }
 
+/*!
+   Shows a frame of a script which called animate(). The script itself does not run again.
+   Returns false if there is no such frame.
+ */
+bool MainWindow::showAnimationFrame(size_t frame)
+{
+#ifdef ENABLE_PYTHON
+  if (!canShowAnimationFrame()) return false;
+  GuiLocker::lock();
+
+  resetMeasurementsState(false, "Render (not preview) to enable measurements");
+  prepareCompile("csgRender", false, true);
+  if (!python_animation_seek(frame)) {
+    compileEnded();
+    return false;
+  }
+  dragKeepView = true;  // no flicker between the frames
+  animationFrameOnly = true;
+  compile(false, false);
+  return true;
+#else
+  return false;
+#endif
+}
+
+/*!
+   The animation belongs to the tab which was rendered last. Nothing can be shown while another tab
+   is in front, or while the previous frame is still being computed.
+ */
+bool MainWindow::canShowAnimationFrame() const
+{
+  return !GuiLocker::isLocked() && activeEditor != nullptr && activeEditor == renderedEditor &&
+         this->rootFile != nullptr;
+}
+
+/*!
+   Rendering (F6) takes the frame on display, unless the design was changed since the script ran.
+ */
+bool MainWindow::reuseAnimationFrame()
+{
+#ifdef ENABLE_PYTHON
+  if (!animateWidget->hasPythonAnimation() || activeEditor != renderedEditor || !this->rootFile ||
+      activeEditor->parameterWidget->hasChangedValues() ||
+      activeEditor->toPlainText() != lastCompiledDoc) {
+    return false;
+  }
+  // Selects it again, as other Python code may have run in the meantime
+  return python_animation_seek(python_animation_state().current);
+#else
+  return false;
+#endif
+}
+
 void MainWindow::on_designActionPreview_triggered()
 {
   actionRenderPreview();
@@ -2888,6 +2952,7 @@ void MainWindow::on_designActionRender_triggered()
   GuiLocker::lock();
 
   prepareCompile("cgalRender", true, false);
+  animationFrameOnly = reuseAnimationFrame();
   compile(false);
 }
 
@@ -3907,6 +3972,7 @@ void MainWindow::startRenderThenContinue()
   // then compileEnded() releases this level.
   GuiLocker::lock();
   prepareCompile("cgalRender", true, false);
+  animationFrameOnly = reuseAnimationFrame();
   compile(false);
 }
 

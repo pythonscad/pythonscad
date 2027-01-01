@@ -261,6 +261,13 @@
         </widget>
        </item>
        <item>
+        <widget class="QSlider" name="frameSlider">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QWidget" name="animateButtons">
          <property name="sizePolicy">
           <sizepolicy hsizetype="Preferred" vsizetype="Minimum">
