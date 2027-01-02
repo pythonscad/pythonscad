@@ -109,7 +109,7 @@ jobs:
 
       - name: Create Pull Request
         if: steps.compare-releases.outputs.new_release_available == 'true' && steps.check-existing-pr.outputs.existing_pr == ''
-        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
+        uses: peter-evans/create-pull-request@ed93a59139395e0bda6bede05b747788823fdab4 # v8.1.7
         with:
           commit-message: |
             chore(submodule): Update ${{ env.SUBMODULE_NAME }} to ${{ steps.compare-releases.outputs.release_tag }}
